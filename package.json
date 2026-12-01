@@ -19,6 +19,8 @@
     "test:e2e": "playwright test examples/kitchen-sink/tests/dom.spec.ts",
     "test:obs-integration": "playwright test examples/kitchen-sink/tests/obs-integration.spec.ts",
     "test:obs-conformance": "pnpm --filter @vignette/obs-conformance check",
+    "test:obs-conformance:rust": "cargo build -p vignette-obs-cli && pnpm --filter @vignette/obs-conformance check:rust",
+    "rust:check": "cargo fmt --all --check && cargo clippy --all-targets --all-features -- -D warnings && cargo test && cargo xtask codegen --check && node packages/vignette/scripts/export-stream-schema.mjs --check",
     "test:watch": "vitest",
     "lint": "oxlint",
     "format": "oxfmt",
