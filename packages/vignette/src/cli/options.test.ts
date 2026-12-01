@@ -84,7 +84,11 @@ describe("parseCommandLine", () => {
       password: "secret",
       sources: [],
       dir: "cache",
+      statusJson: false,
     });
+    expect(
+      parseCommandLine(["obs", "https://show.example.com/stream", "--status-json"]),
+    ).toMatchObject({ statusJson: true });
   });
 
   it("collects repeated --source modules in order", () => {
