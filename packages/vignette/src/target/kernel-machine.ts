@@ -151,6 +151,8 @@ export interface HandleCreatedEvent<Handle> {
 export interface HandleFailedEvent {
   readonly type: "handleFailed";
   readonly id: string;
+  /** The kind whose plugin rejected; a source that changed kind since has another creator. */
+  readonly kind: string;
   readonly error: Error;
 }
 /** The medium reported its connection. */
@@ -244,7 +246,7 @@ export function createKernelMachine<Handle extends TargetHandle>() {
           reenter: true,
           actions: enqueueActions(({ context, event, enqueue }) => {
             for (const [id, entry] of context.handles) {
-              if (entry.status === "preparing") enqueue.stopChild(creatorId(id));
+              if (entry.status === "preparing") enqueue.stopChild(creatorId(id, entry.source.kind));
             }
             enqueue({ type: "disposeHandles", params: liveHandles(context.handles) });
             enqueue({ type: "evictAssets", params: event.setup.assets.entries });
@@ -286,8 +288,11 @@ export function createKernelMachine<Handle extends TargetHandle>() {
       unfollow: { actions: stopChild(({ event }) => event.id) },
       streamFailed: { target: ".error", actions: assign({ error: ({ event }) => event.error }) },
       handleCreated: {
+        // Only the creator of the source's current kind is live; see `diffHandles`.
+        guard: ({ context, event }) =>
+          context.handles.get(event.id)?.source.kind === event.source.kind,
         actions: [
-          stopChild(({ event }) => creatorId(event.id)),
+          stopChild(({ event }) => creatorId(event.id, event.source.kind)),
           assign(({ context, event }) => ({
             handles: withEntry(context.handles, event.id, (entry) => ({
               status: "live",
@@ -301,8 +306,9 @@ export function createKernelMachine<Handle extends TargetHandle>() {
         ],
       },
       handleFailed: {
+        guard: ({ context, event }) => context.handles.get(event.id)?.source.kind === event.kind,
         actions: [
-          stopChild(({ event }) => creatorId(event.id)),
+          stopChild(({ event }) => creatorId(event.id, event.kind)),
           assign({ handles: ({ context, event }) => failSources(context.handles, [event]) }),
         ],
       },
@@ -370,11 +376,11 @@ export function createKernelMachine<Handle extends TargetHandle>() {
                   const diff = diffHandles(context.handles, snapshot.sources);
                   for (const source of diff.create) {
                     enqueue.spawnChild("createHandle", {
-                      id: creatorId(source.id),
+                      id: creatorId(source.id, source.kind),
                       input: { source, setup: context.setup },
                     });
                   }
-                  for (const id of diff.abandon) enqueue.stopChild(creatorId(id));
+                  for (const id of diff.abandon) enqueue.stopChild(id);
                   enqueue.assign({
                     handles: diff.handles,
                     snapshot,
@@ -460,15 +466,21 @@ interface HandleDiff<Handle> {
   readonly handles: ReadonlyMap<string, HandleEntry<Handle>>;
   /** Sources to create: new IDs, and failed IDs whose source changed. */
   readonly create: readonly Source[];
-  /** IDs whose `create` is pending but which the snapshot no longer has. */
+  /**
+   * Creators to stop: of IDs the snapshot no longer has, and of IDs whose kind changed, while
+   * their `create` is pending.
+   */
   readonly abandon: readonly string[];
   readonly disposals: readonly Handle[];
   readonly updates: readonly HandleUpdate<Handle>[];
 }
 
 /**
- * Diffs handles by source ID: a new ID, or a failed one whose source changed, is created; a live
- * handle whose source changed is updated; an ID that is gone is disposed or its create abandoned.
+ * Diffs handles by source ID and kind. A handle belongs to one kind's plugin, so a source whose
+ * kind changed is a new source under an old ID: its old handle is disposed (or its create
+ * abandoned) and it is created by its new kind's plugin, never updated by the old one. Otherwise a
+ * new ID, or a failed one whose source changed, is created; a live handle whose source changed is
+ * updated; an ID that is gone is disposed or its create abandoned.
  */
 function diffHandles<Handle>(
   previous: ReadonlyMap<string, HandleEntry<Handle>>,
@@ -477,10 +489,18 @@ function diffHandles<Handle>(
   const handles = new Map<string, HandleEntry<Handle>>();
   const create: Source[] = [];
   const updates: HandleUpdate<Handle>[] = [];
+  const replaced = new Map<string, HandleEntry<Handle>>();
   for (const source of sources) {
-    // Create, update, or carry the entry over with its latest source.
+    // Replace, create, update, or carry the entry over with its latest source.
     const entry = previous.get(source.id);
-    if (entry === undefined || (entry.status === "error" && !sameSource(entry.source, source))) {
+    if (entry !== undefined && entry.source.kind !== source.kind) {
+      replaced.set(source.id, entry);
+      create.push(source);
+      handles.set(source.id, { status: "preparing", source });
+    } else if (
+      entry === undefined ||
+      (entry.status === "error" && !sameSource(entry.source, source))
+    ) {
       create.push(source);
       handles.set(source.id, { status: "preparing", source });
     } else if (entry.handle !== undefined && !sameSource(entry.current ?? source, source)) {
@@ -491,12 +511,15 @@ function diffHandles<Handle>(
     }
   }
   const gone = [...previous].filter(([id]) => !handles.has(id));
+  const retired = [...gone, ...replaced];
   return {
     handles,
     create,
     updates,
-    abandon: gone.flatMap(([id, entry]) => (entry.status === "preparing" ? [id] : [])),
-    disposals: liveHandles(new Map(gone)),
+    abandon: retired.flatMap(([id, entry]) =>
+      entry.status === "preparing" ? [creatorId(id, entry.source.kind)] : [],
+    ),
+    disposals: liveHandles(new Map(retired)),
   };
 }
 
@@ -570,8 +593,9 @@ function assetCount<Handle>(context: KernelContext<Handle>): number {
   return context.input.assets ? (context.setup?.assets.entries.length ?? 0) : 0;
 }
 
-function creatorId(sourceId: string): string {
-  return `create:${sourceId}`;
+/** The `createHandle` actor of a source ID for one kind; a kind change gets its own creator. */
+function creatorId(sourceId: string, kind: string): string {
+  return `create:${kind}:${sourceId}`;
 }
 
 /** Placeholder for the I/O `createTarget` provides, and for state that is always present. */
