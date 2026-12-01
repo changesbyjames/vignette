@@ -1,0 +1,915 @@
+{
+  "description": "A third-party source plugin's whole contract: load, create, inputKinds, canvas, assets, frames, port, sourceFile, update, re-create, request, events, failures, dispose, a kind change and a restart.",
+  "plugins": [
+    "probe"
+  ],
+  "setup": {
+    "kind": "setup",
+    "id": "plugin",
+    "canvas": {
+      "width": 1920,
+      "height": 1080,
+      "frameRate": 30
+    },
+    "assets": {
+      "version": "conformance",
+      "entries": [
+        {
+          "name": "clip.mp4",
+          "hash": "sha256-Uq/V+7dLbGZkxfBmia+/6LUzF/tWQ90veInXAYmX5ug="
+        },
+        {
+          "name": "logo.png",
+          "hash": "sha256-Iu8TUZWFbfcj/gc8TTB3H6TUSLOJFNBDvbSeNPlmqOA="
+        },
+        {
+          "name": "tone.wav",
+          "hash": "sha256-6HfQJ2fG2ot1M9XEw1JwMWT1mQ2ZrlfouR3ipaMnI7w="
+        }
+      ]
+    },
+    "serve": {}
+  },
+  "steps": [
+    {
+      "kind": "update",
+      "note": "create three probes",
+      "snapshot": {
+        "revision": 1,
+        "id": "plugin",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "sources": [
+          {
+            "id": "main.a",
+            "kind": "probe",
+            "props": {
+              "label": "a1",
+              "page": true,
+              "asset": "logo.png",
+              "recreate": false,
+              "fail": "none"
+            },
+            "size": {
+              "width": 640,
+              "height": 360
+            },
+            "audio": {
+              "volumeDb": -6,
+              "muted": false,
+              "balance": 0,
+              "mono": false,
+              "syncOffsetMs": 0,
+              "monitor": "off",
+              "tracks": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ],
+              "filters": []
+            }
+          },
+          {
+            "id": "main.b",
+            "kind": "probe",
+            "props": {
+              "label": "b1",
+              "page": false,
+              "frame": "Lower",
+              "recreate": true,
+              "fail": "none"
+            },
+            "size": {
+              "width": 640,
+              "height": 360
+            }
+          },
+          {
+            "id": "main.c",
+            "kind": "probe",
+            "props": {
+              "label": "c",
+              "page": false,
+              "recreate": false,
+              "fail": "none"
+            },
+            "size": {
+              "width": 640,
+              "height": 200
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "a",
+                "sourceId": "main.a",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 640,
+                  "height": 360
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 640,
+                    "height": 360
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "b",
+                "sourceId": "main.b",
+                "frame": {
+                  "x": 640,
+                  "y": 0,
+                  "width": 640,
+                  "height": 360
+                },
+                "placement": {
+                  "destination": {
+                    "x": 640,
+                    "y": 0,
+                    "width": 640,
+                    "height": 360
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "c",
+                "sourceId": "main.c",
+                "frame": {
+                  "x": 0,
+                  "y": 400,
+                  "width": 640,
+                  "height": 200
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 400,
+                    "width": 640,
+                    "height": 200
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "update",
+      "note": "update a and c, re-create b",
+      "snapshot": {
+        "revision": 2,
+        "id": "plugin",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "sources": [
+          {
+            "id": "main.a",
+            "kind": "probe",
+            "props": {
+              "label": "a2",
+              "page": true,
+              "asset": "logo.png",
+              "recreate": false,
+              "fail": "none"
+            },
+            "size": {
+              "width": 640,
+              "height": 360
+            },
+            "audio": {
+              "volumeDb": -6,
+              "muted": false,
+              "balance": 0,
+              "mono": false,
+              "syncOffsetMs": 0,
+              "monitor": "off",
+              "tracks": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ],
+              "filters": []
+            }
+          },
+          {
+            "id": "main.b",
+            "kind": "probe",
+            "props": {
+              "label": "b2",
+              "page": false,
+              "frame": "Lower",
+              "recreate": true,
+              "fail": "none"
+            },
+            "size": {
+              "width": 640,
+              "height": 360
+            }
+          },
+          {
+            "id": "main.c",
+            "kind": "probe",
+            "props": {
+              "label": "c",
+              "page": false,
+              "recreate": false,
+              "fail": "none"
+            },
+            "size": {
+              "width": 800,
+              "height": 200
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "a",
+                "sourceId": "main.a",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 640,
+                  "height": 360
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 640,
+                    "height": 360
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "b",
+                "sourceId": "main.b",
+                "frame": {
+                  "x": 640,
+                  "y": 0,
+                  "width": 640,
+                  "height": 360
+                },
+                "placement": {
+                  "destination": {
+                    "x": 640,
+                    "y": 0,
+                    "width": 640,
+                    "height": 360
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "c",
+                "sourceId": "main.c",
+                "frame": {
+                  "x": 0,
+                  "y": 400,
+                  "width": 800,
+                  "height": 200
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 400,
+                    "width": 800,
+                    "height": 200
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "event",
+      "note": "an event addressed to a",
+      "event": {
+        "kind": "probe:ping",
+        "sourceId": "main.a"
+      }
+    },
+    {
+      "kind": "event",
+      "note": "an event addressed to no source",
+      "event": {
+        "kind": "probe:all"
+      }
+    },
+    {
+      "kind": "update",
+      "note": "a fails to update, d to create",
+      "snapshot": {
+        "revision": 3,
+        "id": "plugin",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "sources": [
+          {
+            "id": "main.a",
+            "kind": "probe",
+            "props": {
+              "label": "a2",
+              "page": true,
+              "asset": "logo.png",
+              "recreate": false,
+              "fail": "update"
+            },
+            "size": {
+              "width": 640,
+              "height": 360
+            },
+            "audio": {
+              "volumeDb": -6,
+              "muted": false,
+              "balance": 0,
+              "mono": false,
+              "syncOffsetMs": 0,
+              "monitor": "off",
+              "tracks": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ],
+              "filters": []
+            }
+          },
+          {
+            "id": "main.b",
+            "kind": "probe",
+            "props": {
+              "label": "b2",
+              "page": false,
+              "frame": "Lower",
+              "recreate": true,
+              "fail": "none"
+            },
+            "size": {
+              "width": 640,
+              "height": 360
+            }
+          },
+          {
+            "id": "main.c",
+            "kind": "probe",
+            "props": {
+              "label": "c",
+              "page": false,
+              "recreate": false,
+              "fail": "none"
+            },
+            "size": {
+              "width": 800,
+              "height": 200
+            }
+          },
+          {
+            "id": "main.d",
+            "kind": "probe",
+            "props": {
+              "label": "d",
+              "page": false,
+              "recreate": false,
+              "fail": "create"
+            },
+            "size": {
+              "width": 320,
+              "height": 180
+            },
+            "audio": {
+              "volumeDb": 0,
+              "muted": false,
+              "balance": 0,
+              "mono": false,
+              "syncOffsetMs": 0,
+              "monitor": "off",
+              "tracks": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ],
+              "filters": []
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "a",
+                "sourceId": "main.a",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 640,
+                  "height": 360
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 640,
+                    "height": 360
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "b",
+                "sourceId": "main.b",
+                "frame": {
+                  "x": 640,
+                  "y": 0,
+                  "width": 640,
+                  "height": 360
+                },
+                "placement": {
+                  "destination": {
+                    "x": 640,
+                    "y": 0,
+                    "width": 640,
+                    "height": 360
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "c",
+                "sourceId": "main.c",
+                "frame": {
+                  "x": 0,
+                  "y": 400,
+                  "width": 800,
+                  "height": 200
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 400,
+                    "width": 800,
+                    "height": 200
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "d",
+                "sourceId": "main.d",
+                "frame": {
+                  "x": 1280,
+                  "y": 0,
+                  "width": 320,
+                  "height": 180
+                },
+                "placement": {
+                  "destination": {
+                    "x": 1280,
+                    "y": 0,
+                    "width": 320,
+                    "height": 180
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "update",
+      "note": "a recovers, b and d go",
+      "snapshot": {
+        "revision": 4,
+        "id": "plugin",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "sources": [
+          {
+            "id": "main.a",
+            "kind": "probe",
+            "props": {
+              "label": "a3",
+              "page": true,
+              "asset": "logo.png",
+              "recreate": false,
+              "fail": "none"
+            },
+            "size": {
+              "width": 640,
+              "height": 360
+            },
+            "audio": {
+              "volumeDb": -6,
+              "muted": false,
+              "balance": 0,
+              "mono": false,
+              "syncOffsetMs": 0,
+              "monitor": "off",
+              "tracks": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ],
+              "filters": []
+            }
+          },
+          {
+            "id": "main.c",
+            "kind": "probe",
+            "props": {
+              "label": "c",
+              "page": false,
+              "recreate": false,
+              "fail": "none"
+            },
+            "size": {
+              "width": 800,
+              "height": 200
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "a",
+                "sourceId": "main.a",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 640,
+                  "height": 360
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 640,
+                    "height": 360
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "c",
+                "sourceId": "main.c",
+                "frame": {
+                  "x": 0,
+                  "y": 400,
+                  "width": 800,
+                  "height": 200
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 400,
+                    "width": 800,
+                    "height": 200
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "restart",
+      "note": "a new runtime process loads the plugin again and adopts the probes"
+    },
+    {
+      "kind": "update",
+      "note": "c becomes a color source under the same ID: the probe is disposed, OBS refuses to replace the input",
+      "snapshot": {
+        "revision": 5,
+        "id": "plugin",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "sources": [
+          {
+            "id": "main.a",
+            "kind": "probe",
+            "props": {
+              "label": "a3",
+              "page": true,
+              "asset": "logo.png",
+              "recreate": false,
+              "fail": "none"
+            },
+            "size": {
+              "width": 640,
+              "height": 360
+            },
+            "audio": {
+              "volumeDb": -6,
+              "muted": false,
+              "balance": 0,
+              "mono": false,
+              "syncOffsetMs": 0,
+              "monitor": "off",
+              "tracks": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ],
+              "filters": []
+            }
+          },
+          {
+            "id": "main.c",
+            "kind": "color",
+            "props": {
+              "color": "#22d3ee"
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "a",
+                "sourceId": "main.a",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 640,
+                  "height": 360
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 640,
+                    "height": 360
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "c",
+                "sourceId": "main.c",
+                "frame": {
+                  "x": 0,
+                  "y": 400,
+                  "width": 800,
+                  "height": 200
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 400,
+                    "width": 800,
+                    "height": 200
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

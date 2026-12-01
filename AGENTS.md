@@ -60,7 +60,8 @@ is a pure data transformation; transport and retries live outside it.
 never imports it.
 
 `packages/moq` (`@strangecyan/vignette-moq`) and `examples/*` use only `@strangecyan/vignette`'s
-public entries, like any other consumer.
+public entries, like any other consumer. So does `packages/obs-conformance` (private), the black-box
+harness that measures any OBS runtime process against recorded fixtures; see its README.
 
 ## Vocabulary
 

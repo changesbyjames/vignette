@@ -1,0 +1,637 @@
+{
+  "recordedWith": "vignette obs (TypeScript reference runtime)",
+  "steps": [
+    {
+      "state": {
+        "programScene": null,
+        "scenes": {
+          "vignette/media": {
+            "items": [
+              {
+                "source": "vignette/media/main.bed",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/media/main.clip",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/media/main": {
+            "items": [
+              {
+                "source": "vignette/media/main.clip",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_SCALE_INNER",
+                  "boundsAlignment": 0,
+                  "boundsWidth": 1920,
+                  "boundsHeight": 1080,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/media/main.bed",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": -2,
+                  "positionY": -2,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1,
+                  "boundsHeight": 1,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/media/main.bed": {
+            "kind": "ffmpeg_source",
+            "settings": {
+              "is_local_file": true,
+              "local_file": "{dir}/assets/e877d02767c6da8b7533d5c4c352703164f5990d99ae57e8b91de2a5a32723bc.wav",
+              "looping": true,
+              "restart_on_activate": false
+            },
+            "audio": {
+              "muted": false,
+              "volumeDb": -14,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          },
+          "vignette/media/main.clip": {
+            "kind": "ffmpeg_source",
+            "settings": {
+              "is_local_file": true,
+              "local_file": "{dir}/assets/52afd5fbb74b6c6664c5f06689afbfe8b53317fb5643dd2f7889d7018997e6e8.mp4",
+              "looping": true,
+              "restart_on_activate": true
+            },
+            "audio": {
+              "muted": false,
+              "volumeDb": -8,
+              "balance": 0.25,
+              "syncOffsetMs": 120,
+              "monitorType": "OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": false,
+                "4": false,
+                "5": false,
+                "6": false
+              }
+            },
+            "filters": [
+              {
+                "name": "vignette/media/boost",
+                "kind": "gain_filter",
+                "enabled": true,
+                "settings": {
+                  "db": 3
+                }
+              },
+              {
+                "name": "vignette/media/glue",
+                "kind": "compressor_filter",
+                "enabled": true,
+                "settings": {
+                  "ratio": 4,
+                  "threshold": -18,
+                  "attack_time": 6,
+                  "release_time": 60,
+                  "output_gain": 0
+                }
+              }
+            ]
+          }
+        },
+        "files": {
+          "{dir}/assets/52afd5fbb74b6c6664c5f06689afbfe8b53317fb5643dd2f7889d7018997e6e8.mp4": "sha256-Uq/V+7dLbGZkxfBmia+/6LUzF/tWQ90veInXAYmX5ug=",
+          "{dir}/assets/e877d02767c6da8b7533d5c4c352703164f5990d99ae57e8b91de2a5a32723bc.wav": "sha256-6HfQJ2fG2ot1M9XEw1JwMWT1mQ2ZrlfouR3ipaMnI7w="
+        }
+      },
+      "commands": [],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.bed": "live",
+          "main.clip": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    },
+    {
+      "state": {
+        "programScene": null,
+        "scenes": {
+          "vignette/media": {
+            "items": [
+              {
+                "source": "vignette/media/main.bed",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/media/main.clip",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/media/main": {
+            "items": [
+              {
+                "source": "vignette/media/main.clip",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_SCALE_INNER",
+                  "boundsAlignment": 0,
+                  "boundsWidth": 1920,
+                  "boundsHeight": 1080,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/media/main.bed",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": -2,
+                  "positionY": -2,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1,
+                  "boundsHeight": 1,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/media/main.bed": {
+            "kind": "ffmpeg_source",
+            "settings": {
+              "is_local_file": true,
+              "local_file": "{dir}/assets/e877d02767c6da8b7533d5c4c352703164f5990d99ae57e8b91de2a5a32723bc.wav",
+              "looping": true,
+              "restart_on_activate": false
+            },
+            "audio": {
+              "muted": true,
+              "volumeDb": -14,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          },
+          "vignette/media/main.clip": {
+            "kind": "ffmpeg_source",
+            "settings": {
+              "is_local_file": true,
+              "local_file": "{dir}/assets/52afd5fbb74b6c6664c5f06689afbfe8b53317fb5643dd2f7889d7018997e6e8.mp4",
+              "looping": true,
+              "restart_on_activate": true
+            },
+            "audio": {
+              "muted": false,
+              "volumeDb": -5,
+              "balance": 0.25,
+              "syncOffsetMs": 120,
+              "monitorType": "OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": false,
+                "4": false,
+                "5": false,
+                "6": false
+              }
+            },
+            "filters": [
+              {
+                "name": "vignette/media/glue",
+                "kind": "compressor_filter",
+                "enabled": true,
+                "settings": {
+                  "ratio": 4,
+                  "threshold": -18,
+                  "attack_time": 6,
+                  "release_time": 60,
+                  "output_gain": 0
+                }
+              },
+              {
+                "name": "vignette/media/tone",
+                "kind": "basic_eq_filter",
+                "enabled": true,
+                "settings": {
+                  "low": 2,
+                  "mid": 0,
+                  "high": 0
+                }
+              }
+            ]
+          }
+        },
+        "files": {
+          "{dir}/assets/52afd5fbb74b6c6664c5f06689afbfe8b53317fb5643dd2f7889d7018997e6e8.mp4": "sha256-Uq/V+7dLbGZkxfBmia+/6LUzF/tWQ90veInXAYmX5ug=",
+          "{dir}/assets/e877d02767c6da8b7533d5c4c352703164f5990d99ae57e8b91de2a5a32723bc.wav": "sha256-6HfQJ2fG2ot1M9XEw1JwMWT1mQ2ZrlfouR3ipaMnI7w="
+        }
+      },
+      "commands": [],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.bed": "live",
+          "main.clip": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    },
+    {
+      "state": {
+        "programScene": null,
+        "scenes": {
+          "vignette/media": {
+            "items": [
+              {
+                "source": "vignette/media/main.bed",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/media/main.clip",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/media/main": {
+            "items": [
+              {
+                "source": "vignette/media/main.clip",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_SCALE_INNER",
+                  "boundsAlignment": 0,
+                  "boundsWidth": 1920,
+                  "boundsHeight": 1080,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/media/main.bed",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": -2,
+                  "positionY": -2,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1,
+                  "boundsHeight": 1,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/media/main.bed": {
+            "kind": "ffmpeg_source",
+            "settings": {
+              "is_local_file": true,
+              "local_file": "{dir}/assets/e877d02767c6da8b7533d5c4c352703164f5990d99ae57e8b91de2a5a32723bc.wav",
+              "looping": true,
+              "restart_on_activate": false
+            },
+            "audio": {
+              "muted": true,
+              "volumeDb": -14,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          },
+          "vignette/media/main.clip": {
+            "kind": "ffmpeg_source",
+            "settings": {
+              "is_local_file": true,
+              "local_file": "{dir}/assets/52afd5fbb74b6c6664c5f06689afbfe8b53317fb5643dd2f7889d7018997e6e8.mp4",
+              "looping": true,
+              "restart_on_activate": true
+            },
+            "audio": {
+              "muted": false,
+              "volumeDb": -5,
+              "balance": 0.25,
+              "syncOffsetMs": 120,
+              "monitorType": "OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": false,
+                "4": false,
+                "5": false,
+                "6": false
+              }
+            },
+            "filters": [
+              {
+                "name": "vignette/media/glue",
+                "kind": "compressor_filter",
+                "enabled": true,
+                "settings": {
+                  "ratio": 4,
+                  "threshold": -18,
+                  "attack_time": 6,
+                  "release_time": 60,
+                  "output_gain": 0
+                }
+              },
+              {
+                "name": "vignette/media/tone",
+                "kind": "basic_eq_filter",
+                "enabled": true,
+                "settings": {
+                  "low": 2,
+                  "mid": 0,
+                  "high": 0
+                }
+              }
+            ]
+          }
+        },
+        "files": {
+          "{dir}/assets/52afd5fbb74b6c6664c5f06689afbfe8b53317fb5643dd2f7889d7018997e6e8.mp4": "sha256-Uq/V+7dLbGZkxfBmia+/6LUzF/tWQ90veInXAYmX5ug=",
+          "{dir}/assets/e877d02767c6da8b7533d5c4c352703164f5990d99ae57e8b91de2a5a32723bc.wav": "sha256-6HfQJ2fG2ot1M9XEw1JwMWT1mQ2ZrlfouR3ipaMnI7w="
+        }
+      },
+      "commands": [
+        {
+          "requestType": "TriggerMediaInputAction",
+          "inputName": "vignette/media/main.clip",
+          "requestData": {
+            "mediaAction": "OBS_WEBSOCKET_MEDIA_INPUT_ACTION_RESTART"
+          }
+        }
+      ],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.bed": "live",
+          "main.clip": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    },
+    {
+      "state": {
+        "programScene": null,
+        "scenes": {
+          "vignette/media": {
+            "items": [
+              {
+                "source": "vignette/media/main.bed",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/media/main.clip",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/media/main": {
+            "items": [
+              {
+                "source": "vignette/media/main.clip",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_SCALE_INNER",
+                  "boundsAlignment": 0,
+                  "boundsWidth": 1920,
+                  "boundsHeight": 1080,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/media/main.bed",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": -2,
+                  "positionY": -2,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1,
+                  "boundsHeight": 1,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/media/main.bed": {
+            "kind": "ffmpeg_source",
+            "settings": {
+              "is_local_file": true,
+              "local_file": "{dir}/assets/e877d02767c6da8b7533d5c4c352703164f5990d99ae57e8b91de2a5a32723bc.wav",
+              "looping": true,
+              "restart_on_activate": false
+            },
+            "audio": {
+              "muted": true,
+              "volumeDb": -14,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          },
+          "vignette/media/main.clip": {
+            "kind": "ffmpeg_source",
+            "settings": {
+              "is_local_file": true,
+              "local_file": "{dir}/assets/52afd5fbb74b6c6664c5f06689afbfe8b53317fb5643dd2f7889d7018997e6e8.mp4",
+              "looping": true,
+              "restart_on_activate": true
+            },
+            "audio": {
+              "muted": false,
+              "volumeDb": -8,
+              "balance": 0.25,
+              "syncOffsetMs": 120,
+              "monitorType": "OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": false,
+                "4": false,
+                "5": false,
+                "6": false
+              }
+            },
+            "filters": [
+              {
+                "name": "vignette/media/boost",
+                "kind": "gain_filter",
+                "enabled": true,
+                "settings": {
+                  "db": 3
+                }
+              },
+              {
+                "name": "vignette/media/glue",
+                "kind": "compressor_filter",
+                "enabled": true,
+                "settings": {
+                  "ratio": 4,
+                  "threshold": -18,
+                  "attack_time": 6,
+                  "release_time": 60,
+                  "output_gain": 0
+                }
+              }
+            ]
+          }
+        },
+        "files": {
+          "{dir}/assets/52afd5fbb74b6c6664c5f06689afbfe8b53317fb5643dd2f7889d7018997e6e8.mp4": "sha256-Uq/V+7dLbGZkxfBmia+/6LUzF/tWQ90veInXAYmX5ug=",
+          "{dir}/assets/e877d02767c6da8b7533d5c4c352703164f5990d99ae57e8b91de2a5a32723bc.wav": "sha256-6HfQJ2fG2ot1M9XEw1JwMWT1mQ2ZrlfouR3ipaMnI7w="
+        }
+      },
+      "commands": [],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.bed": "live",
+          "main.clip": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    }
+  ]
+}

@@ -1,0 +1,329 @@
+{
+  "description": "Operator resources are never touched, and operator changes to managed resources are repaired or kept, as the runtime does.",
+  "setup": {
+    "kind": "setup",
+    "id": "operated",
+    "canvas": {
+      "width": 1920,
+      "height": 1080,
+      "frameRate": 30
+    },
+    "assets": {
+      "version": "conformance",
+      "entries": [
+        {
+          "name": "clip.mp4",
+          "hash": "sha256-Uq/V+7dLbGZkxfBmia+/6LUzF/tWQ90veInXAYmX5ug="
+        },
+        {
+          "name": "logo.png",
+          "hash": "sha256-Iu8TUZWFbfcj/gc8TTB3H6TUSLOJFNBDvbSeNPlmqOA="
+        },
+        {
+          "name": "tone.wav",
+          "hash": "sha256-6HfQJ2fG2ot1M9XEw1JwMWT1mQ2ZrlfouR3ipaMnI7w="
+        }
+      ]
+    },
+    "serve": {}
+  },
+  "steps": [
+    {
+      "kind": "operator",
+      "note": "an operator's own scene, on program",
+      "requests": [
+        {
+          "requestType": "CreateScene",
+          "requestData": {
+            "sceneName": "operator/desk"
+          }
+        },
+        {
+          "requestType": "CreateInput",
+          "requestData": {
+            "sceneName": "operator/desk",
+            "inputName": "operator/desk-color",
+            "inputKind": "color_source_v3",
+            "inputSettings": {
+              "color": 4278190335
+            },
+            "sceneItemEnabled": true
+          }
+        },
+        {
+          "requestType": "SetCurrentProgramScene",
+          "requestData": {
+            "sceneName": "operator/desk"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "update",
+      "note": "the show arrives",
+      "snapshot": {
+        "revision": 1,
+        "id": "operated",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "activeScene": "main",
+        "sources": [
+          {
+            "id": "main.bg",
+            "kind": "color",
+            "props": {
+              "color": "#0ea5e9"
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          },
+          {
+            "id": "other.bg",
+            "kind": "color",
+            "props": {
+              "color": "#a855f7"
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "bg",
+                "sourceId": "main.bg",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 1920,
+                    "height": 1080
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          },
+          {
+            "id": "other",
+            "items": [
+              {
+                "id": "bg",
+                "sourceId": "other.bg",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 1920,
+                    "height": 1080
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "operator",
+      "note": "the operator recolors a managed input",
+      "requests": [
+        {
+          "requestType": "SetInputSettings",
+          "requestData": {
+            "inputName": "vignette/operated/main.bg",
+            "inputSettings": {
+              "color": 4278255360
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "operator",
+      "note": "the operator removes a managed scene",
+      "requests": [
+        {
+          "requestType": "RemoveScene",
+          "requestData": {
+            "sceneName": "vignette/operated/other"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "operator",
+      "note": "the operator cuts to their own scene",
+      "requests": [
+        {
+          "requestType": "SetCurrentProgramScene",
+          "requestData": {
+            "sceneName": "operator/desk"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "update",
+      "note": "the next revision",
+      "snapshot": {
+        "revision": 2,
+        "id": "operated",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "activeScene": "main",
+        "sources": [
+          {
+            "id": "main.bg",
+            "kind": "color",
+            "props": {
+              "color": "#f59e0b"
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          },
+          {
+            "id": "other.bg",
+            "kind": "color",
+            "props": {
+              "color": "#a855f7"
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "bg",
+                "sourceId": "main.bg",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 1920,
+                    "height": 1080
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          },
+          {
+            "id": "other",
+            "items": [
+              {
+                "id": "bg",
+                "sourceId": "other.bg",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 1920,
+                    "height": 1080
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,290 @@
+{
+  "recordedWith": "vignette obs (TypeScript reference runtime)",
+  "steps": [
+    {
+      "state": {
+        "programScene": null,
+        "scenes": {
+          "vignette/old-obs": {
+            "items": [
+              {
+                "source": "vignette/old-obs/main.bg",
+                "enabled": false,
+                "transform": {}
+              },
+              {
+                "source": "vignette/old-obs/main.cover",
+                "enabled": false,
+                "transform": {}
+              }
+            ]
+          },
+          "vignette/old-obs/main": {
+            "items": [
+              {
+                "source": "vignette/old-obs/main.bg",
+                "enabled": true,
+                "transform": {
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1920,
+                  "boundsHeight": 1080,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/old-obs/main.cover",
+                "enabled": true,
+                "transform": {
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 600,
+                  "boundsHeight": 300,
+                  "cropTop": 64,
+                  "cropRight": 0,
+                  "cropBottom": 64,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/old-obs/main.bg": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4278190080,
+              "width": 1920,
+              "height": 1080
+            },
+            "filters": []
+          },
+          "vignette/old-obs/main.cover": {
+            "kind": "image_source",
+            "settings": {
+              "file": "{dir}/assets/22ef135195856df723fe073c4d30771fa4d448b38914d043bdb49e34f966a8e0.png",
+              "unload": false
+            },
+            "filters": []
+          }
+        },
+        "files": {
+          "{dir}/assets/22ef135195856df723fe073c4d30771fa4d448b38914d043bdb49e34f966a8e0.png": "sha256-Iu8TUZWFbfcj/gc8TTB3H6TUSLOJFNBDvbSeNPlmqOA="
+        }
+      },
+      "commands": [],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.bg": "live",
+          "main.cover": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    },
+    {
+      "state": {
+        "programScene": null,
+        "scenes": {
+          "vignette/old-obs": {
+            "items": [
+              {
+                "source": "vignette/old-obs/main.bg",
+                "enabled": false,
+                "transform": {}
+              },
+              {
+                "source": "vignette/old-obs/main.cover",
+                "enabled": false,
+                "transform": {}
+              }
+            ]
+          },
+          "vignette/old-obs/main": {
+            "items": [
+              {
+                "source": "vignette/old-obs/main.bg",
+                "enabled": true,
+                "transform": {
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1920,
+                  "boundsHeight": 1080,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/old-obs/main.cover",
+                "enabled": true,
+                "transform": {
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 600,
+                  "boundsHeight": 300,
+                  "cropTop": 64,
+                  "cropRight": 0,
+                  "cropBottom": 64,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/old-obs/main.bg": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4278190080,
+              "width": 1920,
+              "height": 1080
+            },
+            "filters": []
+          },
+          "vignette/old-obs/main.cover": {
+            "kind": "image_source",
+            "settings": {
+              "file": "{dir}/assets/22ef135195856df723fe073c4d30771fa4d448b38914d043bdb49e34f966a8e0.png",
+              "unload": false
+            },
+            "filters": []
+          }
+        },
+        "files": {
+          "{dir}/assets/22ef135195856df723fe073c4d30771fa4d448b38914d043bdb49e34f966a8e0.png": "sha256-Iu8TUZWFbfcj/gc8TTB3H6TUSLOJFNBDvbSeNPlmqOA="
+        }
+      },
+      "commands": [],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.bg": "live",
+          "main.cover": "live",
+          "main.web": "error"
+        },
+        "sourceErrors": [
+          "main.web"
+        ],
+        "error": false,
+        "connection": "open"
+      }
+    },
+    {
+      "state": {
+        "programScene": null,
+        "scenes": {
+          "vignette/old-obs": {
+            "items": [
+              {
+                "source": "vignette/old-obs/main.bg",
+                "enabled": false,
+                "transform": {}
+              },
+              {
+                "source": "vignette/old-obs/main.cover",
+                "enabled": false,
+                "transform": {}
+              }
+            ]
+          },
+          "vignette/old-obs/main": {
+            "items": [
+              {
+                "source": "vignette/old-obs/main.bg",
+                "enabled": true,
+                "transform": {
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1920,
+                  "boundsHeight": 1080,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/old-obs/main.cover",
+                "enabled": true,
+                "transform": {
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 600,
+                  "boundsHeight": 300,
+                  "cropTop": 64,
+                  "cropRight": 0,
+                  "cropBottom": 64,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/old-obs/main.bg": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4278190080,
+              "width": 1920,
+              "height": 1080
+            },
+            "filters": []
+          },
+          "vignette/old-obs/main.cover": {
+            "kind": "image_source",
+            "settings": {
+              "file": "{dir}/assets/22ef135195856df723fe073c4d30771fa4d448b38914d043bdb49e34f966a8e0.png",
+              "unload": false
+            },
+            "filters": []
+          }
+        },
+        "files": {
+          "{dir}/assets/22ef135195856df723fe073c4d30771fa4d448b38914d043bdb49e34f966a8e0.png": "sha256-Iu8TUZWFbfcj/gc8TTB3H6TUSLOJFNBDvbSeNPlmqOA="
+        }
+      },
+      "commands": [],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.bg": "live",
+          "main.cover": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    }
+  ]
+}
