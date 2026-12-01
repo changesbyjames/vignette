@@ -73,7 +73,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --root ../.. packages/vignette",
     "publish:check": "pnpm publish --dry-run --no-git-checks",
-    "vendor:yoga": "node scripts/vendor-yoga.mjs"
+    "vendor:yoga": "node scripts/vendor-yoga.mjs",
+    "schema": "node scripts/export-stream-schema.mjs"
   },
   "dependencies": {
     "obs-websocket-js": "5.0.8",

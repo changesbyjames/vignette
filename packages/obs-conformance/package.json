@@ -13,7 +13,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "generate": "node dist/cli.js generate",
     "record": "node dist/cli.js record",
-    "check": "node dist/cli.js check"
+    "check": "node dist/cli.js check",
+    "check:rust": "node dist/cli.js check --runtime \"../../target/debug/vignette-obs {stream} --obs-url {obs} --dir {dir} --status-json {sources}\""
   },
   "dependencies": {
     "@msgpack/msgpack": "2.8.0",

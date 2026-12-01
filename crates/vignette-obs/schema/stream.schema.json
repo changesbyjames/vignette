@@ -1,0 +1,783 @@
+{
+  "title": "StreamMessage",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/SetupMessage"
+    },
+    {
+      "$ref": "#/$defs/UpdateMessage"
+    },
+    {
+      "$ref": "#/$defs/EventMessage"
+    }
+  ],
+  "$defs": {
+    "SetupMessage": {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "setup"
+        },
+        "id": {
+          "type": "string"
+        },
+        "canvas": {
+          "$ref": "#/$defs/Canvas"
+        },
+        "assets": {
+          "$ref": "#/$defs/AssetManifest"
+        },
+        "serve": {
+          "$ref": "#/$defs/Serve"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "canvas",
+        "assets",
+        "serve"
+      ]
+    },
+    "Canvas": {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "frameRate": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "required": [
+        "width",
+        "height"
+      ]
+    },
+    "AssetManifest": {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string"
+        },
+        "entries": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AssetEntry"
+          }
+        }
+      },
+      "required": [
+        "version",
+        "entries"
+      ]
+    },
+    "AssetEntry": {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "hash": {
+          "type": "string",
+          "pattern": "^sha256-[\\s\\S]{0,}$"
+        }
+      },
+      "required": [
+        "name",
+        "hash"
+      ]
+    },
+    "Serve": {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "stream": {
+          "type": "string",
+          "format": "uri"
+        },
+        "assets": {
+          "type": "string",
+          "format": "uri"
+        },
+        "frames": {
+          "type": "string",
+          "format": "uri"
+        }
+      }
+    },
+    "UpdateMessage": {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "update"
+        },
+        "snapshot": {
+          "$ref": "#/$defs/Snapshot"
+        }
+      },
+      "required": [
+        "kind",
+        "snapshot"
+      ]
+    },
+    "Snapshot": {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "id": {
+          "type": "string"
+        },
+        "canvas": {
+          "$ref": "#/$defs/Canvas"
+        },
+        "activeScene": {
+          "type": "string"
+        },
+        "sources": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Source"
+          }
+        },
+        "scenes": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SnapshotScene"
+          }
+        },
+        "mix": {
+          "$ref": "#/$defs/Mix"
+        }
+      },
+      "required": [
+        "revision",
+        "id",
+        "canvas",
+        "sources",
+        "scenes"
+      ]
+    },
+    "Source": {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "props": {
+          "readOnly": true,
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "size": {
+          "$ref": "#/$defs/Size"
+        },
+        "audio": {
+          "$ref": "#/$defs/AudioChannel"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "props",
+        "size"
+      ]
+    },
+    "Size": {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "width",
+        "height"
+      ]
+    },
+    "AudioChannel": {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "volumeDb": {
+          "default": 0,
+          "type": "number",
+          "minimum": -100,
+          "maximum": 26
+        },
+        "muted": {
+          "default": false,
+          "type": "boolean"
+        },
+        "balance": {
+          "default": 0,
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1
+        },
+        "mono": {
+          "default": false,
+          "type": "boolean"
+        },
+        "syncOffsetMs": {
+          "default": 0,
+          "type": "integer",
+          "minimum": -950,
+          "maximum": 20000
+        },
+        "monitor": {
+          "default": "off",
+          "$ref": "#/$defs/AudioMonitor"
+        },
+        "tracks": {
+          "default": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 6
+          }
+        },
+        "filters": {
+          "default": [],
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AudioFilter"
+          }
+        }
+      },
+      "required": [
+        "volumeDb",
+        "muted",
+        "balance",
+        "mono",
+        "syncOffsetMs",
+        "monitor",
+        "tracks",
+        "filters"
+      ]
+    },
+    "AudioMonitor": {
+      "type": "string",
+      "enum": [
+        "off",
+        "monitor-only",
+        "monitor-and-output"
+      ]
+    },
+    "AudioFilter": {
+      "oneOf": [
+        {
+          "readOnly": true,
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "gain"
+            },
+            "id": {
+              "type": "string"
+            },
+            "db": {
+              "default": 0,
+              "type": "number",
+              "minimum": -30,
+              "maximum": 30
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "db"
+          ]
+        },
+        {
+          "readOnly": true,
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "compressor"
+            },
+            "id": {
+              "type": "string"
+            },
+            "thresholdDb": {
+              "default": -18,
+              "type": "number",
+              "minimum": -60,
+              "maximum": 0
+            },
+            "ratio": {
+              "default": 10,
+              "type": "number",
+              "minimum": 1,
+              "maximum": 32
+            },
+            "attackMs": {
+              "default": 6,
+              "type": "number",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "releaseMs": {
+              "default": 60,
+              "type": "number",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "outputDb": {
+              "default": 0,
+              "type": "number",
+              "minimum": -32,
+              "maximum": 32
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "thresholdDb",
+            "ratio",
+            "attackMs",
+            "releaseMs",
+            "outputDb"
+          ]
+        },
+        {
+          "readOnly": true,
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "limiter"
+            },
+            "id": {
+              "type": "string"
+            },
+            "thresholdDb": {
+              "default": -6,
+              "type": "number",
+              "minimum": -60,
+              "maximum": 0
+            },
+            "releaseMs": {
+              "default": 60,
+              "type": "number",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "thresholdDb",
+            "releaseMs"
+          ]
+        },
+        {
+          "readOnly": true,
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "noise-gate"
+            },
+            "id": {
+              "type": "string"
+            },
+            "openDb": {
+              "default": -26,
+              "type": "number",
+              "minimum": -60,
+              "maximum": 0
+            },
+            "closeDb": {
+              "default": -32,
+              "type": "number",
+              "minimum": -60,
+              "maximum": 0
+            },
+            "attackMs": {
+              "default": 25,
+              "type": "number",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "holdMs": {
+              "default": 200,
+              "type": "number",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "releaseMs": {
+              "default": 150,
+              "type": "number",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "openDb",
+            "closeDb",
+            "attackMs",
+            "holdMs",
+            "releaseMs"
+          ]
+        },
+        {
+          "readOnly": true,
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "noise-suppression"
+            },
+            "id": {
+              "type": "string"
+            },
+            "levelDb": {
+              "default": -30,
+              "type": "number",
+              "minimum": -60,
+              "maximum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "levelDb"
+          ]
+        },
+        {
+          "readOnly": true,
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "eq"
+            },
+            "id": {
+              "type": "string"
+            },
+            "lowDb": {
+              "default": 0,
+              "type": "number",
+              "minimum": -20,
+              "maximum": 20
+            },
+            "midDb": {
+              "default": 0,
+              "type": "number",
+              "minimum": -20,
+              "maximum": 20
+            },
+            "highDb": {
+              "default": 0,
+              "type": "number",
+              "minimum": -20,
+              "maximum": 20
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "lowDb",
+            "midDb",
+            "highDb"
+          ]
+        }
+      ]
+    },
+    "SnapshotScene": {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "items": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Item"
+          }
+        },
+        "audio": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "items"
+      ]
+    },
+    "Item": {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "sourceId": {
+          "type": "string"
+        },
+        "frame": {
+          "$ref": "#/$defs/Rect"
+        },
+        "placement": {
+          "$ref": "#/$defs/ContentPlacement"
+        },
+        "clip": {
+          "$ref": "#/$defs/Rect"
+        },
+        "visible": {
+          "type": "boolean"
+        },
+        "opacity": {
+          "type": "number"
+        },
+        "rotation": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "sourceId",
+        "frame",
+        "placement",
+        "visible",
+        "opacity",
+        "rotation"
+      ]
+    },
+    "Rect": {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ]
+    },
+    "ContentPlacement": {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "destination": {
+          "$ref": "#/$defs/Rect"
+        },
+        "sourceCrop": {
+          "$ref": "#/$defs/Insets"
+        },
+        "alignment": {
+          "$ref": "#/$defs/ContentAlignment"
+        },
+        "fit": {
+          "$ref": "#/$defs/Fit"
+        }
+      },
+      "required": [
+        "destination",
+        "sourceCrop",
+        "alignment"
+      ]
+    },
+    "Insets": {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "top": {
+          "type": "number"
+        },
+        "right": {
+          "type": "number"
+        },
+        "bottom": {
+          "type": "number"
+        },
+        "left": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "top",
+        "right",
+        "bottom",
+        "left"
+      ]
+    },
+    "ContentAlignment": {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "horizontal": {
+          "$ref": "#/$defs/HorizontalAlignment"
+        },
+        "vertical": {
+          "$ref": "#/$defs/VerticalAlignment"
+        }
+      },
+      "required": [
+        "horizontal",
+        "vertical"
+      ]
+    },
+    "HorizontalAlignment": {
+      "type": "string",
+      "enum": [
+        "left",
+        "center",
+        "right"
+      ]
+    },
+    "VerticalAlignment": {
+      "type": "string",
+      "enum": [
+        "top",
+        "center",
+        "bottom"
+      ]
+    },
+    "Fit": {
+      "type": "string",
+      "enum": [
+        "cover",
+        "contain",
+        "stretch"
+      ]
+    },
+    "Mix": {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "volumeDb": {
+          "default": 0,
+          "type": "number",
+          "minimum": -100,
+          "maximum": 26
+        },
+        "limiter": {
+          "readOnly": true,
+          "type": "object",
+          "properties": {
+            "thresholdDb": {
+              "default": -1,
+              "type": "number",
+              "minimum": -60,
+              "maximum": 0
+            },
+            "releaseMs": {
+              "default": 60,
+              "type": "number",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          },
+          "required": [
+            "thresholdDb",
+            "releaseMs"
+          ]
+        }
+      },
+      "required": [
+        "volumeDb"
+      ]
+    },
+    "EventMessage": {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "event"
+        },
+        "event": {
+          "$ref": "#/$defs/ShowEvent"
+        }
+      },
+      "required": [
+        "kind",
+        "event"
+      ]
+    },
+    "ShowEvent": {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": {}
+    }
+  }
+}

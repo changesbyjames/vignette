@@ -20,6 +20,8 @@
     "test-results/",
     "tools/",
     "packages/vignette/vendor/",
-    "packages/obs-conformance/fixtures/"
+    "packages/obs-conformance/fixtures/",
+    "crates/vignette-obs/schema/",
+    "target/"
   ]
 }
