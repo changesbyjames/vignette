@@ -2,6 +2,7 @@ import { createServer, type Server } from "node:http";
 
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import { compose, type Composer } from "../compose/compose.js";
 import { Color } from "../core/sources/color.js";
@@ -9,6 +10,10 @@ import { FakeObs } from "../obs/testing.js";
 import { Layer, Scene, Show } from "../react-authoring/elements.js";
 import { encodeStreamMessageSse } from "../stream/sse-codec.js";
 import { runObs } from "./obs.js";
+
+/** One `--status-json` line. */
+const StatusLineSchema = z.record(z.string(), z.json());
+type StatusLine = z.output<typeof StatusLineSchema>;
 
 /** Serves `composer.stream()` as server-sent events on a free local port. */
 async function serveStream(composer: Composer): Promise<Server> {
@@ -86,6 +91,58 @@ describe("runObs", () => {
       expect(stderr).toHaveBeenCalledWith("obs: settled r1\n");
     });
     expect(obs.inputs.map((input) => input.inputName)).toEqual(["vignette/live/main.0"]);
+
+    controller.abort();
+    await expect(running).resolves.toBeUndefined();
+  });
+
+  it("writes each status change to stdout as a JSON line with --status-json", async () => {
+    const composer = compose(
+      createElement(
+        Show,
+        { id: "json", canvas: { width: 1280, height: 720 } },
+        createElement(
+          Scene,
+          { id: "main" },
+          createElement(Layer, { style: { flex: 1 } }, createElement(Color, { color: "#123456" })),
+        ),
+      ),
+    );
+    await composer.ready();
+    const server = await serveStream(composer);
+    cleanup.push(() => {
+      server.closeAllConnections();
+      server.close();
+      composer.dispose();
+    });
+
+    vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+    const controller = new AbortController();
+    const running = runObs({
+      stream: streamUrl(server),
+      sources: [],
+      signal: controller.signal,
+      transport: new FakeObs(),
+      statusJson: true,
+    });
+
+    const records = (): StatusLine[] =>
+      stdout.mock.calls.map(([chunk]) => StatusLineSchema.parse(JSON.parse(String(chunk))));
+    await vi.waitFor(
+      () => {
+        expect(records()).toContainEqual(
+          expect.objectContaining({
+            phase: "settled",
+            revision: { desired: 1, settled: 1 },
+            sources: { "main.0": "live" },
+            sourceErrors: {},
+            connection: { phase: "open" },
+          }),
+        );
+      },
+      { timeout: 5000 },
+    );
 
     controller.abort();
     await expect(running).resolves.toBeUndefined();

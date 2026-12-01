@@ -45,6 +45,7 @@ Options:
                        @strangecyan/vignette-moq/obs (repeatable; resolved from the current directory)
   --dir <dir>          Keep the files OBS loads here, such as downloaded assets
                        (default: vignette/obs in the user's cache directory)
+  --status-json        Also write each status change to stdout as one JSON line, for tools
   --help               Show this help`;
 
 export const PREVIEW_HELP = `Usage: vignette preview <stream-url> [options]
@@ -98,6 +99,8 @@ export interface ObsCommand {
   /** Plugin module specifiers passed with `--source`, in order. */
   readonly sources: readonly string[];
   readonly dir?: string;
+  /** `--status-json`: status changes as JSON lines on stdout. */
+  readonly statusJson: boolean;
 }
 
 export interface PreviewCommand {
@@ -160,6 +163,7 @@ const SPECS = {
     positional: "<stream-url>",
     valueFlags: new Set(["--obs-url", "--password", "--dir"]),
     repeatableFlags: new Set(["--source"]),
+    switches: new Set(["--status-json"]),
   },
   preview: {
     help: PREVIEW_HELP,
@@ -239,6 +243,7 @@ function obsCommand(parsed: ParsedCommand): ObsCommand {
     password: parsed.values.get("--password"),
     sources: parsed.repeated.get("--source") ?? [],
     dir: parsed.values.get("--dir"),
+    statusJson: parsed.switches.has("--status-json"),
   };
 }
 
