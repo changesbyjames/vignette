@@ -1,0 +1,990 @@
+{
+  "recordedWith": "vignette obs (TypeScript reference runtime)",
+  "steps": [
+    {
+      "state": {
+        "programScene": null,
+        "scenes": {
+          "vignette/pages": {
+            "items": [
+              {
+                "source": "vignette/pages/main.headline",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/pages/main.lower",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/pages/main.web",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/pages/main": {
+            "items": [
+              {
+                "source": "vignette/pages/main.headline",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 80,
+                  "positionY": 80,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1200,
+                  "boundsHeight": 160,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/pages/main.lower",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 80,
+                  "positionY": 800,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1760,
+                  "boundsHeight": 200,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/pages/main.web",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 1320,
+                  "positionY": 80,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 520,
+                  "boundsHeight": 600,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/pages/main.headline": {
+            "kind": "browser_source",
+            "settings": {
+              "is_local_file": true,
+              "local_file": "{dir}/sources/38719b7aad14d85c3c0e88d3f268ef31.html",
+              "width": 1200,
+              "height": 160,
+              "css": "body { background-color: rgba(0, 0, 0, 0); margin: 0px auto; overflow: hidden; }",
+              "shutdown": false
+            },
+            "audio": {
+              "muted": false,
+              "volumeDb": 0,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          },
+          "vignette/pages/main.lower": {
+            "kind": "browser_source",
+            "settings": {
+              "url": "{origin}/frames.html?frame=Lower&source=main.lower&stream={origin:encoded}%2Fstream%3Fsource%3Dmain.lower&v=sha256-conformance",
+              "width": 1760,
+              "height": 200,
+              "css": "body { background-color: rgba(0, 0, 0, 0); margin: 0px auto; overflow: hidden; }",
+              "shutdown": false,
+              "reroute_audio": true
+            },
+            "audio": {
+              "muted": false,
+              "volumeDb": 0,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          },
+          "vignette/pages/main.web": {
+            "kind": "browser_source",
+            "settings": {
+              "url": "https://example.com/a",
+              "width": 520,
+              "height": 600,
+              "css": "body { background-color: rgba(0, 0, 0, 0); margin: 0px auto; overflow: hidden; }",
+              "shutdown": false,
+              "reroute_audio": true
+            },
+            "audio": {
+              "muted": true,
+              "volumeDb": 0,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          }
+        },
+        "files": {
+          "{dir}/sources/38719b7aad14d85c3c0e88d3f268ef31.html": "sha256-NQH9bS6s48kqmuKEZESelOSfOTwIF/Hzumg4il1M3yk="
+        }
+      },
+      "commands": [
+        {
+          "requestType": "PressInputPropertiesButton",
+          "inputName": "vignette/pages/main.headline",
+          "requestData": {
+            "propertyName": "refreshnocache"
+          }
+        },
+        {
+          "requestType": "PressInputPropertiesButton",
+          "inputName": "vignette/pages/main.lower",
+          "requestData": {
+            "propertyName": "refreshnocache"
+          }
+        }
+      ],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.headline": "live",
+          "main.lower": "live",
+          "main.web": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    },
+    {
+      "state": {
+        "programScene": null,
+        "scenes": {
+          "vignette/pages": {
+            "items": [
+              {
+                "source": "vignette/pages/main.headline",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/pages/main.lower",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/pages/main.web",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/pages/main": {
+            "items": [
+              {
+                "source": "vignette/pages/main.headline",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 80,
+                  "positionY": 80,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1200,
+                  "boundsHeight": 160,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/pages/main.lower",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 80,
+                  "positionY": 800,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1760,
+                  "boundsHeight": 200,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/pages/main.web",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 1320,
+                  "positionY": 80,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 520,
+                  "boundsHeight": 600,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/pages/main.headline": {
+            "kind": "browser_source",
+            "settings": {
+              "is_local_file": true,
+              "local_file": "{dir}/sources/38719b7aad14d85c3c0e88d3f268ef31.html",
+              "width": 1200,
+              "height": 160,
+              "css": "body { background-color: rgba(0, 0, 0, 0); margin: 0px auto; overflow: hidden; }",
+              "shutdown": false
+            },
+            "audio": {
+              "muted": false,
+              "volumeDb": 0,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          },
+          "vignette/pages/main.lower": {
+            "kind": "browser_source",
+            "settings": {
+              "url": "{origin}/frames.html?frame=Lower&source=main.lower&stream={origin:encoded}%2Fstream%3Fsource%3Dmain.lower&v=sha256-conformance",
+              "width": 1760,
+              "height": 200,
+              "css": "body { background-color: rgba(0, 0, 0, 0); margin: 0px auto; overflow: hidden; }",
+              "shutdown": false,
+              "reroute_audio": true
+            },
+            "audio": {
+              "muted": false,
+              "volumeDb": 0,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          },
+          "vignette/pages/main.web": {
+            "kind": "browser_source",
+            "settings": {
+              "url": "https://example.com/a",
+              "width": 520,
+              "height": 600,
+              "css": "body { background-color: rgba(0, 0, 0, 0); margin: 0px auto; overflow: hidden; }",
+              "shutdown": false,
+              "reroute_audio": true
+            },
+            "audio": {
+              "muted": true,
+              "volumeDb": 0,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          }
+        },
+        "files": {
+          "{dir}/sources/38719b7aad14d85c3c0e88d3f268ef31.html": "sha256-1q3VAWLqOXA3+ez6/VtaBRf5cJIBppKEYz2SRjw1xFk="
+        }
+      },
+      "commands": [
+        {
+          "requestType": "CallVendorRequest",
+          "inputName": "vignette/pages/main.headline",
+          "requestData": {
+            "vendorName": "obs-browser",
+            "requestType": "emit_event",
+            "requestData": {
+              "event_name": "vignette-text",
+              "event_data": {
+                "page": "38719b7aad14d85c3c0e88d3f268ef31"
+              }
+            }
+          }
+        }
+      ],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.headline": "live",
+          "main.lower": "live",
+          "main.web": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    },
+    {
+      "state": {
+        "programScene": null,
+        "scenes": {
+          "vignette/pages": {
+            "items": [
+              {
+                "source": "vignette/pages/main.headline",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/pages/main.lower",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/pages/main.web",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/pages/main": {
+            "items": [
+              {
+                "source": "vignette/pages/main.headline",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 80,
+                  "positionY": 80,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1200,
+                  "boundsHeight": 240,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/pages/main.lower",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 80,
+                  "positionY": 800,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1760,
+                  "boundsHeight": 200,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/pages/main.web",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 1320,
+                  "positionY": 80,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 520,
+                  "boundsHeight": 600,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/pages/main.headline": {
+            "kind": "browser_source",
+            "settings": {
+              "is_local_file": true,
+              "local_file": "{dir}/sources/38719b7aad14d85c3c0e88d3f268ef31.html",
+              "width": 1200,
+              "height": 240,
+              "css": "body { background-color: rgba(0, 0, 0, 0); margin: 0px auto; overflow: hidden; }",
+              "shutdown": false
+            },
+            "audio": {
+              "muted": false,
+              "volumeDb": 0,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          },
+          "vignette/pages/main.lower": {
+            "kind": "browser_source",
+            "settings": {
+              "url": "{origin}/frames.html?frame=Lower&source=main.lower&stream={origin:encoded}%2Fstream%3Fsource%3Dmain.lower&v=sha256-conformance",
+              "width": 1760,
+              "height": 200,
+              "css": "body { background-color: rgba(0, 0, 0, 0); margin: 0px auto; overflow: hidden; }",
+              "shutdown": false,
+              "reroute_audio": true
+            },
+            "audio": {
+              "muted": false,
+              "volumeDb": 0,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          },
+          "vignette/pages/main.web": {
+            "kind": "browser_source",
+            "settings": {
+              "url": "https://example.com/a",
+              "width": 520,
+              "height": 600,
+              "css": "body { background-color: rgba(0, 0, 0, 0); margin: 0px auto; overflow: hidden; }",
+              "shutdown": false,
+              "reroute_audio": true
+            },
+            "audio": {
+              "muted": true,
+              "volumeDb": 0,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          }
+        },
+        "files": {
+          "{dir}/sources/38719b7aad14d85c3c0e88d3f268ef31.html": "sha256-1q3VAWLqOXA3+ez6/VtaBRf5cJIBppKEYz2SRjw1xFk="
+        }
+      },
+      "commands": [],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.headline": "live",
+          "main.lower": "live",
+          "main.web": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    },
+    {
+      "state": {
+        "programScene": null,
+        "scenes": {
+          "vignette/pages": {
+            "items": [
+              {
+                "source": "vignette/pages/main.headline",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/pages/main.lower",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/pages/main.web",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/pages/main": {
+            "items": [
+              {
+                "source": "vignette/pages/main.headline",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 80,
+                  "positionY": 80,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1200,
+                  "boundsHeight": 240,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/pages/main.lower",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 80,
+                  "positionY": 800,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1760,
+                  "boundsHeight": 200,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/pages/main.web",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 1320,
+                  "positionY": 80,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 520,
+                  "boundsHeight": 600,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/pages/main.headline": {
+            "kind": "browser_source",
+            "settings": {
+              "is_local_file": true,
+              "local_file": "{dir}/sources/38719b7aad14d85c3c0e88d3f268ef31.html",
+              "width": 1200,
+              "height": 240,
+              "css": "body { background-color: rgba(0, 0, 0, 0); margin: 0px auto; overflow: hidden; }",
+              "shutdown": false
+            },
+            "audio": {
+              "muted": false,
+              "volumeDb": 0,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          },
+          "vignette/pages/main.lower": {
+            "kind": "browser_source",
+            "settings": {
+              "url": "{origin}/frames.html?frame=Lower&source=main.lower&stream={origin:encoded}%2Fstream%3Fsource%3Dmain.lower&v=sha256-conformance",
+              "width": 1760,
+              "height": 200,
+              "css": "body { background-color: rgba(0, 0, 0, 0); margin: 0px auto; overflow: hidden; }",
+              "shutdown": false,
+              "reroute_audio": true
+            },
+            "audio": {
+              "muted": false,
+              "volumeDb": 0,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          },
+          "vignette/pages/main.web": {
+            "kind": "browser_source",
+            "settings": {
+              "url": "https://example.com/a",
+              "width": 520,
+              "height": 600,
+              "css": "body { background-color: rgba(0, 0, 0, 0); margin: 0px auto; overflow: hidden; }",
+              "shutdown": false,
+              "reroute_audio": true
+            },
+            "audio": {
+              "muted": true,
+              "volumeDb": 0,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          }
+        },
+        "files": {
+          "{dir}/sources/38719b7aad14d85c3c0e88d3f268ef31.html": "sha256-1q3VAWLqOXA3+ez6/VtaBRf5cJIBppKEYz2SRjw1xFk="
+        }
+      },
+      "commands": [],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.headline": "live",
+          "main.lower": "live",
+          "main.web": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    },
+    {
+      "state": {
+        "programScene": null,
+        "scenes": {
+          "vignette/pages": {
+            "items": [
+              {
+                "source": "vignette/pages/main.headline",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/pages/main.lower",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/pages/main.web",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/pages/main": {
+            "items": [
+              {
+                "source": "vignette/pages/main.headline",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 80,
+                  "positionY": 80,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1200,
+                  "boundsHeight": 240,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/pages/main.lower",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 80,
+                  "positionY": 800,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1760,
+                  "boundsHeight": 200,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/pages/main.web",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 1320,
+                  "positionY": 80,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 520,
+                  "boundsHeight": 600,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/pages/main.headline": {
+            "kind": "browser_source",
+            "settings": {
+              "is_local_file": true,
+              "local_file": "{dir}/sources/38719b7aad14d85c3c0e88d3f268ef31.html",
+              "width": 1200,
+              "height": 240,
+              "css": "body { background-color: rgba(0, 0, 0, 0); margin: 0px auto; overflow: hidden; }",
+              "shutdown": false
+            },
+            "audio": {
+              "muted": false,
+              "volumeDb": 0,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          },
+          "vignette/pages/main.lower": {
+            "kind": "browser_source",
+            "settings": {
+              "url": "{origin}/frames.html?frame=Lower&source=main.lower&stream={origin:encoded}%2Fstream%3Fsource%3Dmain.lower&v=sha256-conformance",
+              "width": 1760,
+              "height": 200,
+              "css": "body { background-color: rgba(0, 0, 0, 0); margin: 0px auto; overflow: hidden; }",
+              "shutdown": false,
+              "reroute_audio": true
+            },
+            "audio": {
+              "muted": false,
+              "volumeDb": 0,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          },
+          "vignette/pages/main.web": {
+            "kind": "browser_source",
+            "settings": {
+              "url": "https://example.com/b",
+              "width": 520,
+              "height": 600,
+              "css": "body { background-color: rgba(0, 0, 0, 0); margin: 0px auto; overflow: hidden; }",
+              "shutdown": false,
+              "reroute_audio": true
+            },
+            "audio": {
+              "muted": true,
+              "volumeDb": 0,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          }
+        },
+        "files": {
+          "{dir}/sources/38719b7aad14d85c3c0e88d3f268ef31.html": "sha256-1q3VAWLqOXA3+ez6/VtaBRf5cJIBppKEYz2SRjw1xFk="
+        }
+      },
+      "commands": [],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.headline": "live",
+          "main.lower": "live",
+          "main.web": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    }
+  ]
+}

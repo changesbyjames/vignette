@@ -18,6 +18,7 @@
     "test": "vitest run",
     "test:e2e": "playwright test examples/kitchen-sink/tests/dom.spec.ts",
     "test:obs-integration": "playwright test examples/kitchen-sink/tests/obs-integration.spec.ts",
+    "test:obs-conformance": "pnpm --filter @vignette/obs-conformance check",
     "test:watch": "vitest",
     "lint": "oxlint",
     "format": "oxfmt",

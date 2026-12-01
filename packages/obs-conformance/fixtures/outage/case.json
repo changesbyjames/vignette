@@ -1,0 +1,290 @@
+{
+  "description": "OBS goes away and comes back: the runtime reconnects, converges what changed meanwhile and reloads pages.",
+  "setup": {
+    "kind": "setup",
+    "id": "outage",
+    "canvas": {
+      "width": 1920,
+      "height": 1080,
+      "frameRate": 30
+    },
+    "assets": {
+      "version": "conformance",
+      "entries": [
+        {
+          "name": "clip.mp4",
+          "hash": "sha256-Uq/V+7dLbGZkxfBmia+/6LUzF/tWQ90veInXAYmX5ug="
+        },
+        {
+          "name": "logo.png",
+          "hash": "sha256-Iu8TUZWFbfcj/gc8TTB3H6TUSLOJFNBDvbSeNPlmqOA="
+        },
+        {
+          "name": "tone.wav",
+          "hash": "sha256-6HfQJ2fG2ot1M9XEw1JwMWT1mQ2ZrlfouR3ipaMnI7w="
+        }
+      ]
+    },
+    "serve": {}
+  },
+  "steps": [
+    {
+      "kind": "update",
+      "note": "converge",
+      "snapshot": {
+        "revision": 1,
+        "id": "outage",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "sources": [
+          {
+            "id": "main.bg",
+            "kind": "color",
+            "props": {
+              "color": "#334155"
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          },
+          {
+            "id": "main.clock",
+            "kind": "frame",
+            "props": {
+              "frame": "Clock",
+              "params": {},
+              "build": "sha256-conformance"
+            },
+            "size": {
+              "width": 400,
+              "height": 120
+            },
+            "audio": {
+              "volumeDb": 0,
+              "muted": false,
+              "balance": 0,
+              "mono": false,
+              "syncOffsetMs": 0,
+              "monitor": "off",
+              "tracks": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ],
+              "filters": []
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "bg",
+                "sourceId": "main.bg",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 1920,
+                    "height": 1080
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "clock",
+                "sourceId": "main.clock",
+                "frame": {
+                  "x": 40,
+                  "y": 40,
+                  "width": 400,
+                  "height": 120
+                },
+                "placement": {
+                  "destination": {
+                    "x": 40,
+                    "y": 40,
+                    "width": 400,
+                    "height": 120
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "outage",
+      "note": "OBS drops and returns, nothing changed"
+    },
+    {
+      "kind": "outage",
+      "note": "OBS drops, a revision arrives meanwhile",
+      "snapshot": {
+        "revision": 2,
+        "id": "outage",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "sources": [
+          {
+            "id": "main.bg",
+            "kind": "color",
+            "props": {
+              "color": "#be123c"
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          },
+          {
+            "id": "main.clock",
+            "kind": "frame",
+            "props": {
+              "frame": "Clock",
+              "params": {},
+              "build": "sha256-conformance"
+            },
+            "size": {
+              "width": 400,
+              "height": 120
+            },
+            "audio": {
+              "volumeDb": 0,
+              "muted": false,
+              "balance": 0,
+              "mono": false,
+              "syncOffsetMs": 0,
+              "monitor": "off",
+              "tracks": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ],
+              "filters": []
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "bg",
+                "sourceId": "main.bg",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 1920,
+                    "height": 1080
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "clock",
+                "sourceId": "main.clock",
+                "frame": {
+                  "x": 40,
+                  "y": 40,
+                  "width": 400,
+                  "height": 120
+                },
+                "placement": {
+                  "destination": {
+                    "x": 40,
+                    "y": 40,
+                    "width": 400,
+                    "height": 120
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

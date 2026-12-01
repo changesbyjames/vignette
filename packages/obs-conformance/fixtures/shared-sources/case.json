@@ -1,0 +1,522 @@
+{
+  "description": "A shared browser source placed in two scenes with <Use>, changed, unplaced from one, then removed.",
+  "setup": {
+    "kind": "setup",
+    "id": "shared",
+    "canvas": {
+      "width": 1920,
+      "height": 1080,
+      "frameRate": 30
+    },
+    "assets": {
+      "version": "conformance",
+      "entries": [
+        {
+          "name": "clip.mp4",
+          "hash": "sha256-Uq/V+7dLbGZkxfBmia+/6LUzF/tWQ90veInXAYmX5ug="
+        },
+        {
+          "name": "logo.png",
+          "hash": "sha256-Iu8TUZWFbfcj/gc8TTB3H6TUSLOJFNBDvbSeNPlmqOA="
+        },
+        {
+          "name": "tone.wav",
+          "hash": "sha256-6HfQJ2fG2ot1M9XEw1JwMWT1mQ2ZrlfouR3ipaMnI7w="
+        }
+      ]
+    },
+    "serve": {}
+  },
+  "steps": [
+    {
+      "kind": "update",
+      "note": "place in two scenes",
+      "snapshot": {
+        "revision": 1,
+        "id": "shared",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "activeScene": "main",
+        "sources": [
+          {
+            "id": "chat",
+            "kind": "browser",
+            "props": {
+              "url": "https://example.com/chat",
+              "viewport": {
+                "width": 1280,
+                "height": 720
+              },
+              "shutdownWhenHidden": false
+            },
+            "size": {
+              "width": 1280,
+              "height": 720
+            }
+          },
+          {
+            "id": "main.bg",
+            "kind": "color",
+            "props": {
+              "color": "#0f172a"
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "bg",
+                "sourceId": "main.bg",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 1920,
+                    "height": 1080
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "chat",
+                "sourceId": "chat",
+                "frame": {
+                  "x": 100,
+                  "y": 100,
+                  "width": 640,
+                  "height": 360
+                },
+                "placement": {
+                  "destination": {
+                    "x": 100,
+                    "y": 100,
+                    "width": 640,
+                    "height": 360
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          },
+          {
+            "id": "focus",
+            "items": [
+              {
+                "id": "chat",
+                "sourceId": "chat",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 1920,
+                    "height": 1080
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "contain"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "update",
+      "note": "change its URL",
+      "snapshot": {
+        "revision": 2,
+        "id": "shared",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "activeScene": "main",
+        "sources": [
+          {
+            "id": "chat",
+            "kind": "browser",
+            "props": {
+              "url": "https://example.com/chat?v=2",
+              "viewport": {
+                "width": 1280,
+                "height": 720
+              },
+              "shutdownWhenHidden": false
+            },
+            "size": {
+              "width": 1280,
+              "height": 720
+            }
+          },
+          {
+            "id": "main.bg",
+            "kind": "color",
+            "props": {
+              "color": "#0f172a"
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "bg",
+                "sourceId": "main.bg",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 1920,
+                    "height": 1080
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "chat",
+                "sourceId": "chat",
+                "frame": {
+                  "x": 100,
+                  "y": 100,
+                  "width": 640,
+                  "height": 360
+                },
+                "placement": {
+                  "destination": {
+                    "x": 100,
+                    "y": 100,
+                    "width": 640,
+                    "height": 360
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          },
+          {
+            "id": "focus",
+            "items": [
+              {
+                "id": "chat",
+                "sourceId": "chat",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 1920,
+                    "height": 1080
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "contain"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "update",
+      "note": "unplace from focus",
+      "snapshot": {
+        "revision": 3,
+        "id": "shared",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "activeScene": "main",
+        "sources": [
+          {
+            "id": "chat",
+            "kind": "browser",
+            "props": {
+              "url": "https://example.com/chat?v=2",
+              "viewport": {
+                "width": 1280,
+                "height": 720
+              },
+              "shutdownWhenHidden": false
+            },
+            "size": {
+              "width": 1280,
+              "height": 720
+            }
+          },
+          {
+            "id": "main.bg",
+            "kind": "color",
+            "props": {
+              "color": "#0f172a"
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "bg",
+                "sourceId": "main.bg",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 1920,
+                    "height": 1080
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "chat",
+                "sourceId": "chat",
+                "frame": {
+                  "x": 100,
+                  "y": 100,
+                  "width": 640,
+                  "height": 360
+                },
+                "placement": {
+                  "destination": {
+                    "x": 100,
+                    "y": 100,
+                    "width": 640,
+                    "height": 360
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          },
+          {
+            "id": "focus",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "kind": "update",
+      "note": "remove it",
+      "snapshot": {
+        "revision": 4,
+        "id": "shared",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "activeScene": "main",
+        "sources": [
+          {
+            "id": "main.bg",
+            "kind": "color",
+            "props": {
+              "color": "#0f172a"
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "bg",
+                "sourceId": "main.bg",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 1920,
+                    "height": 1080
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          },
+          {
+            "id": "focus",
+            "items": []
+          }
+        ]
+      }
+    }
+  ]
+}

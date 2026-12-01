@@ -175,6 +175,37 @@ importers:
         specifier: 19.2.7
         version: 19.2.7(react@19.2.7)
 
+  packages/obs-conformance:
+    dependencies:
+      '@msgpack/msgpack':
+        specifier: 2.8.0
+        version: 2.8.0
+      '@strangecyan/vignette':
+        specifier: workspace:*
+        version: link:../vignette
+      obs-websocket-js:
+        specifier: 5.0.8
+        version: 5.0.8
+      react:
+        specifier: 19.2.7
+        version: 19.2.7
+      ws:
+        specifier: 8.21.0
+        version: 8.21.0
+      zod:
+        specifier: 4.6.5
+        version: 4.6.5
+    devDependencies:
+      '@types/node':
+        specifier: 26.1.1
+        version: 26.1.1
+      '@types/react':
+        specifier: 19.2.17
+        version: 19.2.17
+      '@types/ws':
+        specifier: 8.18.1
+        version: 8.18.1
+
   packages/vignette:
     dependencies:
       obs-websocket-js:
@@ -814,6 +845,9 @@ packages:
 
   '@types/react@19.2.17':
     resolution: {integrity: sha512-MXfmqaVPEVgkBT/aY0aGCkRWWtByiYQXo3xdQ8r5RzuFrPiRn8Gar2tQdXSUQ2GKV3bkXckek89V8wQBY2Q/Aw==}
+
+  '@types/ws@8.18.1':
+    resolution: {integrity: sha512-ThVF6DCVhA8kUGy+aazFQ4kXQ7E1Ty7A3ypFOe0IcJV8O/M511G99AW24irKrW56Wt44yG9+ij8FaqoBGkuBXg==}
 
   '@ungap/global-this@0.4.4':
     resolution: {integrity: sha512-mHkm6FvepJECMNthFuIgpAEFmPOk71UyXuIxYfjytvFTnSDBIz7jmViO+LfHI/AjrazWije0PnSP3+/NlwzqtA==}
@@ -1781,6 +1815,10 @@ snapshots:
   '@types/react@19.2.17':
     dependencies:
       csstype: 3.2.3
+
+  '@types/ws@8.18.1':
+    dependencies:
+      '@types/node': 26.1.1
 
   '@ungap/global-this@0.4.4': {}
 

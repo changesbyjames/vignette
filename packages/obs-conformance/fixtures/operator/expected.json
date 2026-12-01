@@ -1,0 +1,645 @@
+{
+  "recordedWith": "vignette obs (TypeScript reference runtime)",
+  "steps": [
+    {
+      "state": {
+        "programScene": "operator/desk",
+        "scenes": {
+          "operator/desk": {
+            "items": [
+              {
+                "source": "operator/desk-color",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "operator/desk-color": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4278190335
+            },
+            "filters": []
+          }
+        },
+        "files": {}
+      },
+      "commands": [],
+      "status": {
+        "phase": "idle",
+        "sources": {},
+        "sourceErrors": [],
+        "error": false
+      }
+    },
+    {
+      "state": {
+        "programScene": "vignette/operated/main",
+        "scenes": {
+          "operator/desk": {
+            "items": [
+              {
+                "source": "operator/desk-color",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/operated": {
+            "items": [
+              {
+                "source": "vignette/operated/main.bg",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/operated/other.bg",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/operated/main": {
+            "items": [
+              {
+                "source": "vignette/operated/main.bg",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1920,
+                  "boundsHeight": 1080,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          },
+          "vignette/operated/other": {
+            "items": [
+              {
+                "source": "vignette/operated/other.bg",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1920,
+                  "boundsHeight": 1080,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "operator/desk-color": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4278190335
+            },
+            "filters": []
+          },
+          "vignette/operated/main.bg": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4293502222,
+              "width": 1920,
+              "height": 1080
+            },
+            "filters": []
+          },
+          "vignette/operated/other.bg": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4294399400,
+              "width": 1920,
+              "height": 1080
+            },
+            "filters": []
+          }
+        },
+        "files": {}
+      },
+      "commands": [],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.bg": "live",
+          "other.bg": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    },
+    {
+      "state": {
+        "programScene": "vignette/operated/main",
+        "scenes": {
+          "operator/desk": {
+            "items": [
+              {
+                "source": "operator/desk-color",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/operated": {
+            "items": [
+              {
+                "source": "vignette/operated/main.bg",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/operated/other.bg",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/operated/main": {
+            "items": [
+              {
+                "source": "vignette/operated/main.bg",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1920,
+                  "boundsHeight": 1080,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          },
+          "vignette/operated/other": {
+            "items": [
+              {
+                "source": "vignette/operated/other.bg",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1920,
+                  "boundsHeight": 1080,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "operator/desk-color": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4278190335
+            },
+            "filters": []
+          },
+          "vignette/operated/main.bg": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4293502222,
+              "width": 1920,
+              "height": 1080
+            },
+            "filters": []
+          },
+          "vignette/operated/other.bg": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4294399400,
+              "width": 1920,
+              "height": 1080
+            },
+            "filters": []
+          }
+        },
+        "files": {}
+      },
+      "commands": [],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.bg": "live",
+          "other.bg": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    },
+    {
+      "state": {
+        "programScene": "vignette/operated/main",
+        "scenes": {
+          "operator/desk": {
+            "items": [
+              {
+                "source": "operator/desk-color",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/operated": {
+            "items": [
+              {
+                "source": "vignette/operated/main.bg",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/operated/other.bg",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/operated/main": {
+            "items": [
+              {
+                "source": "vignette/operated/main.bg",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1920,
+                  "boundsHeight": 1080,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          },
+          "vignette/operated/other": {
+            "items": [
+              {
+                "source": "vignette/operated/other.bg",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1920,
+                  "boundsHeight": 1080,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "operator/desk-color": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4278190335
+            },
+            "filters": []
+          },
+          "vignette/operated/main.bg": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4293502222,
+              "width": 1920,
+              "height": 1080
+            },
+            "filters": []
+          },
+          "vignette/operated/other.bg": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4294399400,
+              "width": 1920,
+              "height": 1080
+            },
+            "filters": []
+          }
+        },
+        "files": {}
+      },
+      "commands": [],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.bg": "live",
+          "other.bg": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    },
+    {
+      "state": {
+        "programScene": "operator/desk",
+        "scenes": {
+          "operator/desk": {
+            "items": [
+              {
+                "source": "operator/desk-color",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/operated": {
+            "items": [
+              {
+                "source": "vignette/operated/main.bg",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/operated/other.bg",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/operated/main": {
+            "items": [
+              {
+                "source": "vignette/operated/main.bg",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1920,
+                  "boundsHeight": 1080,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          },
+          "vignette/operated/other": {
+            "items": [
+              {
+                "source": "vignette/operated/other.bg",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1920,
+                  "boundsHeight": 1080,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "operator/desk-color": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4278190335
+            },
+            "filters": []
+          },
+          "vignette/operated/main.bg": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4293502222,
+              "width": 1920,
+              "height": 1080
+            },
+            "filters": []
+          },
+          "vignette/operated/other.bg": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4294399400,
+              "width": 1920,
+              "height": 1080
+            },
+            "filters": []
+          }
+        },
+        "files": {}
+      },
+      "commands": [],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.bg": "live",
+          "other.bg": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    },
+    {
+      "state": {
+        "programScene": "operator/desk",
+        "scenes": {
+          "operator/desk": {
+            "items": [
+              {
+                "source": "operator/desk-color",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/operated": {
+            "items": [
+              {
+                "source": "vignette/operated/main.bg",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/operated/other.bg",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/operated/main": {
+            "items": [
+              {
+                "source": "vignette/operated/main.bg",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1920,
+                  "boundsHeight": 1080,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          },
+          "vignette/operated/other": {
+            "items": [
+              {
+                "source": "vignette/operated/other.bg",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1920,
+                  "boundsHeight": 1080,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "operator/desk-color": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4278190335
+            },
+            "filters": []
+          },
+          "vignette/operated/main.bg": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4278951669,
+              "width": 1920,
+              "height": 1080
+            },
+            "filters": []
+          },
+          "vignette/operated/other.bg": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4294399400,
+              "width": 1920,
+              "height": 1080
+            },
+            "filters": []
+          }
+        },
+        "files": {}
+      },
+      "commands": [],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.bg": "live",
+          "other.bg": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    }
+  ]
+}
