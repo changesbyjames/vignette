@@ -109,3 +109,16 @@ Running log of [plan 019](../../plans/019-native-runtime.md). Newest entries at 
   winit's event loop before CEF instead gave CEF an application object it stalled with. With
   Chromium running, CEF's pump delivers the window's events; without it, `Preview::pump` does.
 - Chromium's `run` is now `step` and `finish`, so the main thread interleaves CEF and the preview.
+
+## 6. Result
+
+- The kitchen-sink show, followed from its server's stream by `vignette-native-moq` (release build),
+  published over RTSP to MediaMTX and recorded from the pulled stream: 2,701 frames in 45 s at 60
+  fps (none dropped), H.264 1080p and AAC. The runtime process used about a third of one core (M4);
+  Chromium's helpers about 1%.
+- Side by side with OBS's recording of the same show (`recordings/`, not committed): the same layout
+  to the pixel, both scenes, the frames and their params, the text, the rotated swatches, the logo
+  and the MoQ broadcast. The visible difference is the system font in the frames (Arial in Windows
+  OBS, Helvetica here).
+- What it took: about 4,600 lines of Rust in `vignette-native`, plus the shared pieces moved to
+  `vignette-target` and `vignette-moq-relay`. Follow-ups are in the plan.

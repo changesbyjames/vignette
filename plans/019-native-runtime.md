@@ -1,6 +1,6 @@
 # Plan 019 — An experimental native runtime
 
-Status: IN PROGRESS (see docs/devlog/2026-12-02-native-runtime.md)
+Status: DONE, as an experiment (see docs/devlog/2026-12-02-native-runtime.md)
 
 ## Objective
 
@@ -23,7 +23,7 @@ one more target of it, in the position `vignette-obs` and OBS hold together toda
    does all of that on Metal, Vulkan and DirectX, and `cef`'s `accelerated_osr` imports Chromium's
    shared textures into wgpu (30) directly. The preview is a native window with a wgpu surface.
 2. **Web content is Chromium, through CEF** (`cef`, tauri-apps' bindings), with offscreen rendering
-   and shared textures. `browser`, `frame` and `text` are all pages: `text` renders the same page the
+   and shared textures. (Servo was the first choice; the decision moved to Chromium.) `browser`, `frame` and `text` are all pages: `text` renders the same page the
    OBS runtime writes, so it looks as it does in OBS and in a browser, CSS and all. Chromium's audio
    comes back through CEF's audio handler into the mixer. Servo was considered and rejected: its
    `freetype-sys` cannot link beside gpui's, and its CSS coverage would show in real frames.
@@ -34,7 +34,7 @@ one more target of it, in the position `vignette-obs` and OBS hold together toda
 4. **macOS first.** Metal, VideoToolbox and the machine the work is done on. Nothing is
    macOS-only by design except CEF's app bundle and the preview window's platform code.
 5. **Plugins are in-process Rust.** A plugin renders one source kind: `create`, `update`, `event`,
-   `visibility`, `dispose`, as `ObsSourcePlugin` does, but a handle produces pictures (CPU frames or
+   `shown`, `dispose`, as `ObsSourcePlugin` does, but a handle produces pictures (CPU frames or
    wgpu textures) and audio (PCM) instead of naming an OBS input. Plugins are linked in, as with
    `vignette_obs_cli::main_with`. Process plugins, as `vignette-obs` has, cannot carry frames cheaply
    over stdio; shared memory would be the way, later.
@@ -71,6 +71,19 @@ at the canvas's frame rate.
 3. Chromium: `browser`, `frame` and `text`, with their audio.
 4. The preview window; the plugin interface's worked example; the kitchen-sink show end to end, with
    recordings.
+
+## Follow-ups
+
+- Linux and Windows: wgpu, FFmpeg and CEF all run there; the work is CEF's packaging (no app
+  bundle), shared-texture import through Vulkan or D3D, and the preview window's platform code.
+- Zero-copy encoding: the canvas is read back as NV12 for FFmpeg; an IOSurface-backed
+  `CVPixelBuffer` would hand VideoToolbox the GPU's frame directly.
+- Video decoding converts to RGBA on the CPU; decoding to NV12 (or VideoToolbox's hardware
+  frames) and converting in a shader would cut the cost per source.
+- Noise suppression passes through; RNNoise would match OBS.
+- A JavaScript target that runs the binary as `obsTarget` runs `vignette-obs`, and a conformance
+  harness for this runtime (frames and audio, compared with tolerance, rather than OBS state).
+- Process plugins, through shared memory for frames.
 
 ## Out of scope
 
