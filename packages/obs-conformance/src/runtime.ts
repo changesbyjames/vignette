@@ -11,6 +11,8 @@
  * @module
  */
 import { spawn, type ChildProcess } from "node:child_process";
+import { chmodSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
 
 import { z } from "zod";
@@ -34,6 +36,13 @@ export interface RuntimeLaunch {
   readonly dir: string;
   /** Plugin modules to load, for `{sources}`. */
   readonly sources: readonly string[];
+}
+
+/** The stand-in `moq` CLI, made executable (a build leaves it without the bit). */
+function fakeMoq(): string {
+  const path = fileURLToPath(new URL("fake-moq.js", import.meta.url));
+  chmodSync(path, 0o755);
+  return path;
 }
 
 /** A status condition to wait for, and how to describe it when it times out. */
@@ -65,7 +74,12 @@ export class RuntimeProcess {
   private constructor(argv: readonly string[], cwd: string) {
     const [command, ...args] = argv;
     if (command === undefined) throw new Error("The runtime command is empty.");
-    this.child = spawn(command, args, { cwd, stdio: ["ignore", "pipe", "pipe"] });
+    this.child = spawn(command, args, {
+      cwd,
+      stdio: ["ignore", "pipe", "pipe"],
+      // `moq` sources relay through the stand-in CLI, so cases need no network and no moq-cli.
+      env: { ...process.env, VIGNETTE_MOQ_CLI: fakeMoq() },
+    });
     this.exited = new Promise((resolve) => {
       this.child.on("exit", (code, signal) => {
         this.exit = signal === null ? `exited with code ${String(code)}` : `killed by ${signal}`;

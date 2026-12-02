@@ -3,6 +3,7 @@ import { basicCase } from "./basic.case.js";
 import { failuresCase } from "./failures.case.js";
 import { layoutCase } from "./layout.case.js";
 import { mediaAudioCase } from "./media-audio.case.js";
+import { moqCase } from "./moq.case.js";
 import { oldObsCase } from "./old-obs.case.js";
 import { operatorCase } from "./operator.case.js";
 import { outageCase } from "./outage.case.js";
@@ -29,4 +30,5 @@ export const CASES: ReadonlyMap<string, ConformanceCase> = new Map<string, Confo
   ["old-obs", oldObsCase],
   ["plugin", pluginCase],
   ["plugin-fallback", pluginFallbackCase],
+  ["moq", moqCase],
 ]);

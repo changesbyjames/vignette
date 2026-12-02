@@ -2,7 +2,8 @@
 
 The [Vignette](https://github.com/changesbyjames/vignette) OBS runtime as a Rust library: follow a
 show's stream and converge OBS Studio to each snapshot over obs-websocket 5. It is what the
-`vignette-obs` binary runs, and it can be embedded in any Tokio program.
+`vignette-obs` binary runs (and what `@strangecyan/vignette/obs` runs, as that binary), and it can
+be embedded in any Tokio program.
 
 ```rust,no_run
 use vignette_obs::{ObsRuntime, stream};
@@ -33,18 +34,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## Plugins
 
-A plugin renders one source kind. Implement [`ObsSourcePlugin`] and register it with
-`ObsRuntimeBuilder::plugin`; it returns an [`ObsHandle`] per source, whose `input` is the OBS input
-the source becomes. A handle without `update` is re-created when its props change. The
-`PluginContext` gives a plugin the canvas, the input kinds OBS has, downloaded assets, frame URLs,
-free ports, stable file paths and obs-websocket requests about its own input.
+A plugin renders one source kind. Implement [`ObsSourcePlugin`]: `create` returns an [`ObsHandle`]
+per source, whose `input` is the OBS input the source becomes. A handle without `update` is
+re-created when its props change. The `PluginContext` gives a plugin the canvas, the input kinds OBS
+has, downloaded assets, frame URLs, free ports, stable file paths and obs-websocket requests about
+its own input.
 
-Plugins in other languages run as separate processes speaking JSON-RPC on stdio
-(`process_plugin::ProcessPlugin`); `@strangecyan/vignette/obs/plugin-host` serves any JavaScript
-plugin that way.
+There are two ways to run a plugin:
 
-To ship a `vignette-obs` with your plugins compiled in, depend on `vignette-obs-cli` and call
-`vignette_obs_cli::main_with(vec![Arc::new(MyPlugin)])` from your `main`.
+- **In-process**, registered with `ObsRuntimeBuilder::plugin`, for a Rust program that embeds the
+  runtime, or a custom `vignette-obs` built with
+  `vignette_obs_cli::main_with(vec![Arc::new(MyPlugin)])`.
+- **As its own executable**, which is how plugins ship: `main` calls
+  `vignette_obs::process_plugin::serve(vec![Arc::new(MyPlugin)])`, and the runtime loads it with
+  `--source <path>` (`process_plugin::ProcessPlugin`). The executable speaks newline-delimited
+  JSON-RPC on stdio, so it needs no ABI shared with the runtime. `packages/moq/obs-plugin` is the
+  worked example.
 
 ## Conformance
 

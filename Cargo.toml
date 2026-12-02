@@ -1,6 +1,12 @@
 [workspace]
 resolver = "3"
-members = ["crates/vignette-obs", "crates/vignette-obs-cli", "crates/vignette-obs-probe", "xtask"]
+members = [
+  "crates/vignette-obs",
+  "crates/vignette-obs-cli",
+  "crates/vignette-obs-probe",
+  "packages/moq/obs-plugin",
+  "xtask",
+]
 
 [workspace.package]
 version = "0.1.0"
@@ -34,6 +40,7 @@ tokio = { version = "1", features = [
   "io-util",
   "process",
   "signal",
+  "io-std",
 ] }
 tokio-tungstenite = { version = "0.30", features = ["rustls-tls-native-roots"] }
 tokio-util = "0.7"

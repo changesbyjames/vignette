@@ -1,22 +1,44 @@
 /**
- * The source plugins cases may ask a runtime to load, by name. A case names plugins rather than
- * modules so a runtime in another language can map each name to its own implementation; the
- * TypeScript runtime loads the module here with `--source`.
+ * The source plugins cases may ask a runtime to load, by name: each an executable the runtime runs
+ * with `--source`, which `{sources}` in a runtime template passes.
+ *
+ * - `probe`: the conformance probe (`crates/vignette-obs-probe`), `VIGNETTE_PROBE_BINARY` or the
+ *   workspace's `target/release` build.
+ * - `moq`: `@strangecyan/vignette-moq`'s plugin, from its platform package. The harness runs it
+ *   against a stand-in `moq` CLI (`fake-moq.ts`).
  *
  * @module
  */
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** Each plugin's OBS module, built next to this file. */
-const PLUGIN_MODULES: ReadonlyMap<string, string> = new Map([
-  ["probe", fileURLToPath(new URL("plugins/probe-obs.js", import.meta.url))],
+import { moqObs } from "@strangecyan/vignette-moq/obs";
+
+const WORKSPACE = fileURLToPath(new URL("../../..", import.meta.url));
+const EXE = process.platform === "win32" ? ".exe" : "";
+
+function probeBinary(): string {
+  const override = process.env.VIGNETTE_PROBE_BINARY;
+  if (override !== undefined && override !== "") return override;
+  const built = join(WORKSPACE, "target", "release", `vignette-obs-probe${EXE}`);
+  if (existsSync(built)) return built;
+  throw new Error(
+    `The probe plugin is not built: run cargo build --release -p vignette-obs-probe, or set VIGNETTE_PROBE_BINARY.`,
+  );
+}
+
+/** Each plugin's executable, resolved when a case asks for it. */
+const PLUGINS: ReadonlyMap<string, () => string> = new Map([
+  ["probe", probeBinary],
+  ["moq", () => moqObs.binary],
 ]);
 
-/** The module of a named plugin. */
-export function pluginModule(name: string): string {
-  const module = PLUGIN_MODULES.get(name);
-  if (module === undefined) {
-    throw new Error(`Unknown plugin '${name}'. Plugins: ${[...PLUGIN_MODULES.keys()].join(", ")}.`);
+/** The executable of a named plugin. */
+export function pluginBinary(name: string): string {
+  const binary = PLUGINS.get(name);
+  if (binary === undefined) {
+    throw new Error(`Unknown plugin '${name}'. Plugins: ${[...PLUGINS.keys()].join(", ")}.`);
   }
-  return module;
+  return binary();
 }

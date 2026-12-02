@@ -98,6 +98,8 @@ export const CaseFixtureSchema = z
     fake: FakeObsOptionsSchema.optional(),
     /** Source plugins the runtime loads besides its built-ins, by name (see `plugins.ts`). */
     plugins: z.array(z.string()).readonly().optional(),
+    /** Why the case runs only against the fake OBS, besides fake settings and fake-only steps. */
+    fakeOnly: z.string().optional(),
     setup: SetupMessageSchema,
     steps: z.array(StepFixtureSchema).readonly(),
   })

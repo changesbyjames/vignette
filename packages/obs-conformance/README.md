@@ -22,13 +22,14 @@ A runtime conforms to the harness when it:
   revision (or `phase: "error"` at it), and reads `connection.phase` across outages;
 - exits on SIGTERM.
 
-The reference runtime's template is
-`node vignette.js obs {stream} --obs-url {obs} --dir {dir} --status-json {sources}`.
+The default template runs `vignette obs`, so the cases go through `@strangecyan/vignette/obs` and
+the Rust runtime it starts:
+`node vignette.js obs {stream} --obs-url {obs} --dir {dir} --status-json {sources}`. The binary
+takes the same flags: `pnpm test:obs-conformance:rust` at the root runs the cases against it
+directly.
 
-The Rust runtime (`crates/vignette-obs-cli`) takes the same flags: `pnpm test:obs-conformance:rust`
-at the root builds it and runs every case against it, with the JavaScript probe through the plugin
-host, then the plugin cases again against `vignette-obs-probe`, which has the Rust probe linked in
-(its template has no `{sources}`).
+The recordings were made with the TypeScript runtime, which has since been removed; the Rust runtime
+replaced it without changing any of them. New cases are recorded from the Rust runtime.
 
 ## Commands
 
@@ -41,7 +42,7 @@ node dist/cli.js generate --check   # fail if a case.json is stale
 pnpm record                # run the reference runtime, write fixtures/<case>/expected.json
 pnpm check                 # run a runtime and compare it with expected.json
 pnpm check basic layout    # only some cases
-pnpm check --runtime "./target/release/vignette-obs {stream} --obs {obs} --dir {dir}"
+pnpm check --runtime "../../target/release/vignette-obs {stream} --obs-url {obs} --dir {dir} --status-json {sources}"
 ```
 
 `VIGNETTE_OBS_RUNTIME` sets the runtime template too. `--obs-url <url>` and
@@ -77,17 +78,22 @@ runtime's own wording.
 
 ## Source plugins
 
-Cases name the plugins they need (`plugins: ["probe"]`); `src/plugins.ts` maps each name to its OBS
-module, which `{sources}` passes to the runtime. A runtime that implements plugins another way, such
-as a Rust entry point, maps the same names to its own implementations.
+Cases name the plugins they need (`plugins: ["probe"]`); `src/plugins.ts` maps each name to a plugin
+executable, which `{sources}` passes to the runtime as `--source <path>`.
 
-`probe` (`src/plugins/probe.ts`, `probe-obs.ts`) is a third-party source kind that uses every member
-of the OBS plugin contract and leaves a trace of each: `load` and `create` counts, the chosen input
-kind from `inputKinds`, `canvas`, a resolved asset, a frame URL and whether `port` gave a port, all
-in its input's `vignette_probe` settings; a page written through `sourceFile`, hashed like any file;
-and `update`, `dispose` and `event` as vendor requests through `request`, recorded as commands. Its
-`recreate` prop drops `update`, so changed props re-create it, and `fail` makes `create` or `update`
-reject. The `plugin` and `plugin-fallback` cases drive it.
+- `probe` (`crates/vignette-obs-probe`, defined in `src/plugins/probe.ts`) is a source kind that
+  uses every member of the plugin contract and leaves a trace of each: `load` and `create` counts,
+  the chosen input kind from `input_kinds`, the canvas, a resolved asset, a frame URL and whether
+  `port` gave a port, all in its input's `vignette_probe` settings; a page written through
+  `source_file`, hashed like any file; and `update`, `dispose` and `event` as vendor requests
+  through `request`, recorded as commands. Its `recreate` prop drops `update`, and `fail` makes
+  `create` or `update` fail. Build it with `cargo build --release -p vignette-obs-probe`, or set
+  `VIGNETTE_PROBE_BINARY`.
+- `moq` is `@strangecyan/vignette-moq`'s plugin, from its platform package. Runtimes run it against
+  a stand-in `moq` CLI (`src/fake-moq.ts`, through `VIGNETTE_MOQ_CLI`), which listens where the
+  relay is told to, so the `moq` case needs no network.
+
+Ports that plugins pick (`127.0.0.1:<port>`) are recorded as `127.0.0.1:{port}`.
 
 ## The fake OBS and a real one
 

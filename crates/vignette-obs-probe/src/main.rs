@@ -1,9 +1,9 @@
-//! `vignette-obs-probe`: `vignette-obs` with the Rust probe plugin linked in, how the conformance
-//! harness runs the `plugin` cases against a plugin written in Rust.
+//! `vignette-obs-probe`: the conformance probe as a plugin executable, which a runtime loads with
+//! `--source <path>`.
 
-use std::process::ExitCode;
 use std::sync::Arc;
 
-fn main() -> ExitCode {
-    vignette_obs_cli::main_with(vec![Arc::new(vignette_obs_probe::ProbePlugin)])
+#[tokio::main]
+async fn main() {
+    vignette_obs::process_plugin::serve(vec![Arc::new(vignette_obs_probe::ProbePlugin)]).await;
 }

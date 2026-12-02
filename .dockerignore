@@ -9,3 +9,6 @@ test-results
 reference
 plans
 .env*
+target
+npm/*/bin
+recordings

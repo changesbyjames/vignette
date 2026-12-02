@@ -17,7 +17,9 @@ use vignette_obs::{ObsRuntime, ObsSourcePlugin};
 #[derive(Parser, Debug)]
 #[command(name = "vignette-obs", version)]
 struct Args {
-    /// The stream's URL: server-sent events over `http(s):`, or a `ws(s):` WebSocket.
+    /// The stream's URL: server-sent events over `http(s):`, or a `ws(s):` WebSocket. `-` reads
+    /// JSON stream messages, one per line, from stdin, and shuts down when stdin closes: how
+    /// `@strangecyan/vignette/obs` runs this binary.
     stream: String,
     /// obs-websocket URL.
     #[arg(long = "obs-url", default_value = "ws://127.0.0.1:4455")]
@@ -25,8 +27,7 @@ struct Args {
     /// obs-websocket password.
     #[arg(long)]
     password: Option<String>,
-    /// Load OBS source plugins: a JS module (run through Node and the plugin host of
-    /// @strangecyan/vignette) or a plugin executable. Repeatable.
+    /// Load an OBS source plugin: a plugin executable speaking the plugin protocol. Repeatable.
     #[arg(long = "source")]
     sources: Vec<String>,
     /// Keep the files OBS loads here, such as downloaded assets (default: vignette/obs in the
@@ -36,6 +37,9 @@ struct Args {
     /// Also write each status change to stdout as one JSON line, for tools.
     #[arg(long = "status-json")]
     status_json: bool,
+    /// Write no status line to stderr (warnings and errors still go there).
+    #[arg(long)]
+    quiet: bool,
 }
 
 /// Runs the command line with `plugins` registered after the built-ins (so they win per kind) and
@@ -84,10 +88,27 @@ async fn run(args: Args, plugins: Vec<Arc<dyn ObsSourcePlugin>>) -> Result<(), B
         }
     }
     let runtime = builder.build()?;
-    let reporter = tokio::spawn(report(runtime.watch_status(), args.status_json));
-    let following = runtime.follow(vignette_obs::stream::connect(&args.stream, Default::default())?);
+    let reporter = tokio::spawn(report(runtime.watch_status(), args.status_json, !args.quiet));
+    let mut stdin_closed: Option<tokio::sync::oneshot::Receiver<()>> = None;
+    let stream = if args.stream == "-" {
+        let (stream, closed) = stdin_stream();
+        stdin_closed = Some(closed);
+        stream
+    } else {
+        vignette_obs::stream::connect(&args.stream, Default::default())?
+    };
+    let following = runtime.follow(stream);
 
-    shutdown_signal().await;
+    match stdin_closed {
+        // The host closing stdin is the shutdown signal, on every platform; signals still work.
+        Some(closed) => {
+            tokio::select! {
+                () = shutdown_signal() => {}
+                _ = closed => {}
+            }
+        }
+        None => shutdown_signal().await,
+    }
     // A second signal exits at once.
     tokio::spawn(async {
         shutdown_signal().await;
@@ -99,9 +120,34 @@ async fn run(args: Args, plugins: Vec<Arc<dyn ObsSourcePlugin>>) -> Result<(), B
     Ok(())
 }
 
+/// Stream messages from stdin, one JSON message per line, and a receiver that fires when stdin
+/// closes. A malformed line ends the stream with its error, as a malformed SSE record does.
+fn stdin_stream() -> (vignette_obs::stream::MessageStream, tokio::sync::oneshot::Receiver<()>) {
+    use tokio::io::AsyncBufReadExt;
+    let (sender, receiver) = tokio::sync::mpsc::channel(64);
+    let (closed_tx, closed_rx) = tokio::sync::oneshot::channel();
+    tokio::spawn(async move {
+        let mut lines = tokio::io::BufReader::new(tokio::io::stdin()).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            if line.trim().is_empty() {
+                continue;
+            }
+            let message = vignette_obs::stream::decode_message(&line);
+            let malformed = message.is_err();
+            if sender.send(message).await.is_err() || malformed {
+                break;
+            }
+        }
+        // Keep reading after a malformed line ends the stream, so closing stdin still shuts down.
+        while let Ok(Some(_)) = lines.next_line().await {}
+        let _ = closed_tx.send(());
+    });
+    (vignette_obs::stream::MessageStream::from_receiver(receiver), closed_rx)
+}
+
 /// Writes the human status line to stderr and, with `--status-json`, the JSON line to stdout,
 /// each only when it changed.
-async fn report(mut status: tokio::sync::watch::Receiver<vignette_obs::TargetStatus>, json: bool) {
+async fn report(mut status: tokio::sync::watch::Receiver<vignette_obs::TargetStatus>, json: bool, human: bool) {
     use std::io::Write as _;
     let mut last_line = String::new();
     let mut last_json = String::new();
@@ -117,7 +163,7 @@ async fn report(mut status: tokio::sync::watch::Receiver<vignette_obs::TargetSta
             }
         }
         let line = current.describe();
-        if line != last_line {
+        if human && line != last_line {
             eprintln!("{line}");
             last_line = line;
         }

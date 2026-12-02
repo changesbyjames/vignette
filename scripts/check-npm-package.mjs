@@ -18,7 +18,6 @@ const packages = [
       "./dom",
       "./obs",
       "./obs/testing",
-      "./obs/plugin-host",
       "./frame",
       "./frame/mount",
       "./bundle",

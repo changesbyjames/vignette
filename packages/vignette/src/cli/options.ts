@@ -18,7 +18,8 @@ Options:
   --obs                Also drive the local OBS
   --obs-url <url>      obs-websocket URL with --obs (default: ws://127.0.0.1:4455)
   --password <value>   obs-websocket password with --obs
-  --source <module>    Load OBS source plugins from a module with --obs (repeatable)
+  --source <plugin>    Load an OBS source plugin with --obs: a module exporting plugins, or a
+                       plugin executable (repeatable)
   --help               Show this help`;
 
 export const BUILD_HELP = `Usage: vignette build <show> [options]
@@ -41,13 +42,12 @@ export const OBS_HELP = `Usage: vignette obs <stream-url> [options]
 Options:
   --obs-url <url>      obs-websocket URL (default: ws://127.0.0.1:4455)
   --password <value>   obs-websocket password
-  --source <module>    Load OBS source plugins exported by a module, e.g.
-                       @strangecyan/vignette-moq/obs (repeatable; resolved from the current directory)
+  --source <plugin>    Load an OBS source plugin: a module exporting plugins, e.g.
+                       @strangecyan/vignette-moq/obs, or a plugin executable (repeatable;
+                       resolved from the current directory)
   --dir <dir>          Keep the files OBS loads here, such as downloaded assets
                        (default: vignette/obs in the user's cache directory)
   --status-json        Also write each status change to stdout as one JSON line, for tools
-  --runtime <name>     node (default) or rust: the Rust runtime, from the platform's
-                       @strangecyan/vignette-obs-<os>-<arch> package or VIGNETTE_OBS_BINARY
   --help               Show this help`;
 
 export const PREVIEW_HELP = `Usage: vignette preview <stream-url> [options]
@@ -103,12 +103,7 @@ export interface ObsCommand {
   readonly dir?: string;
   /** `--status-json`: status changes as JSON lines on stdout. */
   readonly statusJson: boolean;
-  /** `--runtime`: this process (`node`), or the Rust binary (`rust`). */
-  readonly runtime: ObsRuntimeName;
 }
-
-/** Which OBS runtime `vignette obs` runs. */
-export type ObsRuntimeName = "node" | "rust";
 
 export interface PreviewCommand {
   readonly command: "preview";
@@ -168,7 +163,7 @@ const SPECS = {
   obs: {
     help: OBS_HELP,
     positional: "<stream-url>",
-    valueFlags: new Set(["--obs-url", "--password", "--dir", "--runtime"]),
+    valueFlags: new Set(["--obs-url", "--password", "--dir"]),
     repeatableFlags: new Set(["--source"]),
     switches: new Set(["--status-json"]),
   },
@@ -251,14 +246,7 @@ function obsCommand(parsed: ParsedCommand): ObsCommand {
     sources: parsed.repeated.get("--source") ?? [],
     dir: parsed.values.get("--dir"),
     statusJson: parsed.switches.has("--status-json"),
-    runtime: runtimeName(parsed.values.get("--runtime")),
   };
-}
-
-function runtimeName(value: string | undefined): ObsRuntimeName {
-  if (value === undefined || value === "node") return "node";
-  if (value === "rust") return "rust";
-  throw new Error(`--runtime must be node or rust; received '${value}'.`);
 }
 
 /** One scene or all of them, never both; the timeout must be a positive whole number of ms. */

@@ -1,25 +1,120 @@
 /**
- * Test doubles for the OBS target: an in-memory OBS that answers the obs-websocket requests the
- * target uses, and a clock whose time only moves when a test says so. Pass them as `transport`
- * and `clock` to `obsTarget`.
+ * An in-memory OBS for tests and tools: it keeps scenes, inputs, items and the program scene, and
+ * answers the obs-websocket requests an OBS runtime sends. The OBS conformance harness serves it
+ * over obs-websocket to measure runtimes against.
  *
  * @module
  */
 import { z } from "zod";
 
-import type { Size } from "../core/geometry.js";
-import { JsonObjectSchema, REQUIRED_OBS_REQUESTS, takesCropToBounds } from "./bootstrap.js";
-import { ObsRequestError } from "./errors.js";
-import type { ObsJsonObject } from "./operations.js";
-import type { ObsClock } from "./target.js";
-import type {
-  ObsBatchRequest,
-  ObsBatchResponse,
-  ObsConnectionInfo,
-  ObsConnectOptions,
-  ObsEventListener,
-  ObsTransport,
-} from "./transport.js";
+/** A JSON value as obs-websocket carries it. */
+export type ObsJsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | ObsJsonObject
+  | readonly ObsJsonValue[];
+/** A JSON object as obs-websocket carries it. */
+export interface ObsJsonObject {
+  readonly [key: string]: ObsJsonValue;
+}
+
+/** A JSON object decoded at the obs-websocket boundary. */
+const JsonObjectSchema = z.record(z.string(), z.json());
+/** A JSON object decoded at the obs-websocket boundary. */
+type JsonObject = z.output<typeof JsonObjectSchema>;
+
+/** The obs-websocket requests an OBS runtime needs; the fake advertises them all. */
+const REQUIRED_OBS_REQUESTS: readonly string[] = [
+  "GetVersion",
+  "GetInputKindList",
+  "GetSceneList",
+  "GetCurrentProgramScene",
+  "GetInputList",
+  "GetInputSettings",
+  "GetInputMute",
+  "GetInputVolume",
+  "GetInputAudioBalance",
+  "GetInputAudioSyncOffset",
+  "GetInputAudioMonitorType",
+  "GetInputAudioTracks",
+  "GetSourceFilterList",
+  "GetSceneItemList",
+  "CreateScene",
+  "RemoveScene",
+  "CreateInput",
+  "RemoveInput",
+  "SetInputSettings",
+  "SetInputMute",
+  "SetInputVolume",
+  "SetInputAudioBalance",
+  "SetInputAudioSyncOffset",
+  "SetInputAudioMonitorType",
+  "SetInputAudioTracks",
+  "CreateSourceFilter",
+  "RemoveSourceFilter",
+  "SetSourceFilterIndex",
+  "SetSourceFilterSettings",
+  "CreateSceneItem",
+  "RemoveSceneItem",
+  "SetSceneItemTransform",
+  "SetSceneItemIndex",
+  "SetSceneItemEnabled",
+  "SetCurrentProgramScene",
+];
+
+/** Whether an obs-websocket version takes `cropToBounds` in scene item transforms (5.5.0+). */
+function takesCropToBounds(version: string): boolean {
+  const match = /^(\d+)\.(\d+)/u.exec(version);
+  if (match === null) return false;
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  return major > 5 || (major === 5 && minor >= 5);
+}
+
+/** A request the fake answered with an unsuccessful obs-websocket status. */
+export class ObsRequestError extends Error {
+  readonly code: number;
+
+  constructor(requestType: string, code: number, comment?: string) {
+    super(
+      `OBS request '${requestType}' failed with code ${String(code)}${comment === undefined ? "." : `: ${comment}`}`,
+    );
+    this.name = "ObsRequestError";
+    this.code = code;
+  }
+}
+
+/** What `connect` takes. */
+export interface FakeObsConnectOptions {
+  readonly url: string;
+  readonly password?: string;
+}
+
+/** What `connect` answers. */
+export interface FakeObsConnectionInfo {
+  readonly obsWebSocketVersion: string;
+  readonly negotiatedRpcVersion: number;
+}
+
+/** One request of a batch. */
+export interface FakeObsBatchRequest {
+  readonly requestType: string;
+  readonly requestData?: ObsJsonObject;
+}
+
+/** One response of a batch, in request order. */
+export interface FakeObsBatchResponse {
+  readonly requestType: string;
+  readonly ok: boolean;
+  readonly code: number;
+  readonly comment?: string;
+  readonly responseData?: ObsJsonObject;
+}
+
+/** Receives an event the fake emits. */
+export type FakeObsEventListener = (payload: ObsJsonObject | Error | undefined) => void;
 
 /** One request the fake received. */
 export interface FakeObsRequest {
@@ -70,17 +165,6 @@ export interface FakeObsInput {
   audio?: FakeObsAudio;
   /** In order, first applied first. */
   filters: FakeObsFilter[];
-  /**
-   * The picture size OBS reports for the input, as `sourceWidth` and `sourceHeight` of its scene
-   * items: 0 until it has drawn. An `ffmpeg_source` starts at 0, like an asynchronous video
-   * input that has not decoded a frame; set it with {@link FakeObs.draw}.
-   */
-  size: Size;
-}
-
-/** A new input's picture size: none for a media input, which has decoded nothing yet. */
-function initialSize(inputKind: string): Size {
-  return inputKind === "ffmpeg_source" ? { width: 0, height: 0 } : { width: 1, height: 1 };
 }
 
 /** A new input's audio, as OBS starts it. */
@@ -102,12 +186,12 @@ const DEFAULT_INPUT_KINDS = ["color_source_v3", "image_source", "ffmpeg_source",
 const AUDIO_KINDS = new Set(["ffmpeg_source", "browser_source"]);
 
 /**
- * An in-memory OBS behind the {@link ObsTransport} seam. It keeps scenes, inputs, items and the
+ * An in-memory OBS. It keeps scenes, inputs, items and the
  * program scene, applies the requests the OBS target sends, and records every request. Like OBS
  * 33, it frees an input once no scene item shows it, and `RemoveInput` keeps an input that scene
  * items still show. It emits no events by itself; call `emit` to simulate one.
  */
-export class FakeObs implements ObsTransport {
+export class FakeObs {
   readonly requests: FakeObsRequest[] = [];
   readonly scenes: FakeObsScene[] = [];
   readonly inputs: FakeObsInput[] = [];
@@ -122,7 +206,7 @@ export class FakeObs implements ObsTransport {
   connected = false;
   connections = 0;
   private readonly failures = new Map<string, Error[]>();
-  private readonly listeners = new Map<string, Set<ObsEventListener>>();
+  private readonly listeners = new Map<string, Set<FakeObsEventListener>>();
   private nextId = 1;
 
   /** Makes the next `count` calls of `requestType` (or `connect`) fail with `error`. */
@@ -140,42 +224,12 @@ export class FakeObs implements ObsTransport {
     return scene;
   }
 
-  /**
-   * Another connection to this OBS, as each target of an `obsStack` has its own: requests reach
-   * the same scenes and inputs, and events reach every client, but disconnecting one leaves the
-   * others connected.
-   */
-  client(): ObsTransport {
-    let open = false;
-    const closed = () => Promise.reject(new Error("Fake OBS client is not connected."));
-    return {
-      connect: async (options) => {
-        const info = await this.connect(options);
-        open = true;
-        return info;
-      },
-      disconnect: () => {
-        open = false;
-        return Promise.resolve();
-      },
-      call: (requestType, requestData) => (open ? this.call(requestType, requestData) : closed()),
-      callBatch: (requests) => (open ? this.callBatch(requests) : closed()),
-      on: (event, listener) => this.on(event, listener),
-    };
-  }
-
-  /** Gives an input a picture size, as OBS does once it decodes a frame; 0 undoes it. */
-  draw(inputName: string, width = 1920, height = 1080): this {
-    this.input({ inputName }).size = { width, height };
-    return this;
-  }
-
   /** Requests of one type, in order. */
   calls(requestType: string): readonly FakeObsRequest[] {
     return this.requests.filter((request) => request.requestType === requestType);
   }
 
-  connect(options: ObsConnectOptions): Promise<ObsConnectionInfo> {
+  connect(options: FakeObsConnectOptions): Promise<FakeObsConnectionInfo> {
     const failure = this.failures.get("connect")?.shift();
     if (failure !== undefined) return Promise.reject(failure);
     this.connections += 1;
@@ -197,8 +251,10 @@ export class FakeObs implements ObsTransport {
   }
 
   /** Runs each request in order and reports each outcome, as obs-websocket batches do. */
-  async callBatch(requests: readonly ObsBatchRequest[]): Promise<readonly ObsBatchResponse[]> {
-    const responses: ObsBatchResponse[] = [];
+  async callBatch(
+    requests: readonly FakeObsBatchRequest[],
+  ): Promise<readonly FakeObsBatchResponse[]> {
+    const responses: FakeObsBatchResponse[] = [];
     for (const request of requests) {
       // Like OBS without `haltOnFailure`: every request runs, and failures become responses.
       try {
@@ -218,7 +274,7 @@ export class FakeObs implements ObsTransport {
     return responses;
   }
 
-  on(event: string, listener: ObsEventListener): () => void {
+  on(event: string, listener: FakeObsEventListener): () => void {
     const listeners = this.listeners.get(event) ?? new Set();
     listeners.add(listener);
     this.listeners.set(event, listeners);
@@ -285,29 +341,8 @@ export class FakeObs implements ObsTransport {
           })),
         };
       default:
-        return this.readItem(requestType, data);
+        return undefined;
     }
-  }
-
-  /** Requests that read one scene item; undefined for any other request. */
-  private readItem(requestType: string, data: ObsJsonObject): ObsJsonObject | undefined {
-    if (requestType === "GetSceneItemId") {
-      const sourceName = text(data, "sourceName");
-      const item = this.scene(data).items.find((entry) => entry.sourceName === sourceName);
-      if (item === undefined) throw new ObsRequestError(requestType, 600, "No such item.");
-      return { sceneItemId: item.sceneItemId };
-    }
-    if (requestType !== "GetSceneItemTransform") return undefined;
-    // The transform as set, plus the size OBS reports for the item's source: 0 for a scene.
-    const item = this.item(this.scene(data), data);
-    const size = this.inputs.find((input) => input.inputUuid === item.sourceUuid)?.size;
-    return {
-      sceneItemTransform: {
-        ...item.sceneItemTransform,
-        sourceWidth: size?.width ?? 0,
-        sourceHeight: size?.height ?? 0,
-      },
-    };
   }
 
   /** Requests that read inputs; undefined for any other request. */
@@ -518,7 +553,6 @@ export class FakeObs implements ObsTransport {
       inputSettings: object(data, "inputSettings"),
       filters: [],
       audio: AUDIO_KINDS.has(inputKind) ? defaultAudio() : undefined,
-      size: initialSize(inputKind),
     };
     this.inputs.push(input);
     const source: FakeSource = { name: inputName, uuid: input.inputUuid };
@@ -599,51 +633,6 @@ interface FakeSource {
   readonly uuid: string;
 }
 
-/**
- * A clock whose time moves only through `advance`. `random` is 0.5, so backoff delays carry no
- * jitter and tests can name them exactly.
- */
-export class ManualClock implements ObsClock {
-  now = 0;
-  private tasks: ManualClockTask[] = [];
-
-  /** Timers not yet fired. */
-  get pending(): number {
-    return this.tasks.length;
-  }
-
-  schedule(delayMs: number, callback: () => void): () => void {
-    const task: ManualClockTask = { at: this.now + delayMs, callback };
-    this.tasks.push(task);
-    return () => {
-      this.tasks = this.tasks.filter((candidate) => candidate !== task);
-    };
-  }
-
-  random(): number {
-    return 0.5;
-  }
-
-  /** Moves time forward, firing due timers in order. */
-  advance(durationMs: number): void {
-    const end = this.now + durationMs;
-    for (;;) {
-      const next = [...this.tasks].sort((left, right) => left.at - right.at)[0];
-      if (next === undefined || next.at > end) break;
-      this.tasks = this.tasks.filter((candidate) => candidate !== next);
-      this.now = next.at;
-      next.callback();
-    }
-    this.now = end;
-  }
-}
-
-/** A timer of the manual clock. */
-interface ManualClockTask {
-  readonly at: number;
-  readonly callback: () => void;
-}
-
 function remove<T>(values: T[], value: T): void {
   const index = values.indexOf(value);
   if (index >= 0) values.splice(index, 1);
@@ -666,5 +655,6 @@ function flag(data: ObsJsonObject, key: string): boolean {
 }
 
 function object(data: ObsJsonObject, key: string): ObsJsonObject {
-  return JsonObjectSchema.safeParse(data[key]).data ?? {};
+  const parsed: JsonObject = JsonObjectSchema.safeParse(data[key]).data ?? {};
+  return parsed;
 }

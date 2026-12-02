@@ -26,12 +26,12 @@ implementation progress over full verification.
 ## Architecture boundaries
 
 Everything ships as one package, `packages/vignette` (npm `@strangecyan/vignette`), with subpath
-exports `.`, `./react`, `./dom`, `./obs`, `./obs/testing`, `./obs/plugin-host`, `./frame`,
-`./frame/mount`, `./bundle`, `./vite` and `./yoga.wasm`, and the `vignette` bin (`src/cli`, not an
-export: importing it runs the CLI). `vite` and `playwright` are optional peer dependencies: only
-`bundle`, `vite` and the `dev`, `build` and `preview` commands use them, and they import them lazily
-(`loadVite()`, `import("playwright")`), so `@strangecyan/vignette` and `@strangecyan/vignette/obs`
-load without either. Environment separation is enforced per directory of `packages/vignette/src/` by
+exports `.`, `./react`, `./dom`, `./obs`, `./obs/testing`, `./frame`, `./frame/mount`, `./bundle`,
+`./vite` and `./yoga.wasm`, and the `vignette` bin (`src/cli`, not an export: importing it runs the
+CLI). `vite` and `playwright` are optional peer dependencies: only `bundle`, `vite` and the `dev`,
+`build` and `preview` commands use them, and they import them lazily (`loadVite()`,
+`import("playwright")`), so `@strangecyan/vignette` and `@strangecyan/vignette/obs` load without
+either. Environment separation is enforced per directory of `packages/vignette/src/` by
 `no-restricted-imports` rules in `oxlint.config.ts`, not by package boundaries:
 
 - `core` (data model, `defineSource`, built-in source definitions, layout compiler), `stream`
@@ -56,17 +56,23 @@ load without either. Environment separation is enforced per directory of `packag
 
 Targets consume immutable snapshots; they never inspect React fibers or host nodes. The OBS planner
 is a pure data transformation; transport and retries live outside it.
-`@strangecyan/vignette/obs/testing` (`FakeObs`, `ManualClock`) exists for tests; production code
-never imports it.
+`@strangecyan/vignette/obs/testing` (`FakeObs`) exists for tests and the conformance harness;
+production code never imports it.
 
-The OBS runtime also exists in Rust (plan 017): `crates/vignette-obs` (the library),
-`crates/vignette-obs-cli` (the `vignette-obs` binary, `vignette obs`'s flags) and
-`crates/vignette-obs-probe` (the conformance probe as a linked-in Rust plugin). Its stream types are
-generated from the Zod schemas (`pnpm --filter @strangecyan/vignette schema`, then
-`cargo xtask codegen`) and its obs-websocket requests from `reference/obs-websocket/protocol.json`;
+The OBS runtime is Rust (plans 017 and 018): `crates/vignette-obs` (the library),
+`crates/vignette-obs-cli` (the `vignette-obs` binary) and `crates/vignette-obs-probe` (the
+conformance probe plugin). `@strangecyan/vignette/obs`'s `obsTarget` runs the binary as a child
+process: stream messages on its stdin, status lines on its stdout, stdin closing to shut it down.
+OBS source plugins are Rust executables speaking the process plugin protocol
+(`vignette_obs::process_plugin`); there is no JavaScript OBS plugin API. A JS package refers to its
+plugin with an `ObsPlugin` (`{ binary }`), e.g. `moqObs`, whose binary ships in per-platform
+packages. The binaries' npm packages live in `npm/` and are built by
+`node scripts/native-packages.mjs build` (part of `pnpm build`, so building needs a Rust toolchain).
+Stream types are generated from the Zod schemas (`pnpm --filter @strangecyan/vignette schema`, then
+`cargo xtask codegen`) and obs-websocket requests from `reference/obs-websocket/protocol.json`;
 never edit the generated files. `pnpm rust:check` runs fmt, clippy, tests and the freshness checks;
-`pnpm test:obs-conformance:rust` runs the harness against the binary. JavaScript plugins reach it
-through `@strangecyan/vignette/obs/plugin-host` (`src/cli/plugin-host.ts`).
+`pnpm test:obs-conformance` runs the harness through `vignette obs`, and
+`pnpm test:obs-conformance:rust` against the binary directly.
 
 `packages/moq` (`@strangecyan/vignette-moq`) and `examples/*` use only `@strangecyan/vignette`'s
 public entries, like any other consumer. So does `packages/obs-conformance` (private), the black-box
@@ -98,9 +104,9 @@ The pipeline is **composer → stream → target**; use these names consistently
   SSE). A medium's `update()` promise is the only "revision settled" signal. Targets never know what
   React is.
 - A **plugin** renders one source kind in one target (`ReactSourcePlugin`, `DomSourcePlugin`,
-  `ObsSourcePlugin`), with a create / update / dispose lifetime. Built-ins are plugins too.
-- **Transport** means only how bytes move (SSE, the OBS WebSocket `ObsTransport`). Do not use
-  "compositor", "runtime message", or "transport" for the stream itself.
+  `ObsSourcePlugin` in Rust), with a create / update / dispose lifetime. Built-ins are plugins too.
+- **Transport** means only how bytes move (SSE, the OBS WebSocket). Do not use "compositor",
+  "runtime message", or "transport" for the stream itself.
 
 ## Non-negotiable invariants
 
@@ -119,9 +125,9 @@ The pipeline is **composer → stream → target**; use these names consistently
   crossing the user→authoring or core→target boundary: compiled snapshots, cloned authoring inputs,
   and frame definitions. Do not freeze internal or same-process trusted data.
 - No string-indexed settings bags in core public APIs.
-- Lifecycles with concurrent concerns (composer, target kernel, OBS connection and convergence) are
-  XState v5 machines with async work in `fromPromise` / `fromCallback` actors. A lifecycle that is
-  one loop with one phase variable (the SSE reconnect in `stream/sse.ts`) stays a loop.
+- Lifecycles with concurrent concerns (composer, target kernel) are XState v5 machines with async
+  work in `fromPromise` / `fromCallback` actors. A lifecycle that is one loop with one phase
+  variable (the SSE reconnect in `stream/sse.ts`) stays a loop.
 - Errors at authoring boundaries become deterministic diagnostics where possible.
 - Add or update behavior tests with implementation changes, but prioritize the correct abstraction
   over test-shaped production APIs.

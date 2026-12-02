@@ -281,5 +281,7 @@ function normalizeString(value: JsonString, context: DumpContext): string {
     .replaceAll(context.origin, "{origin}")
     .replaceAll(context.dir, DIR_TOKEN);
   // A path under the runtime's directory is compared with forward slashes, whatever the platform.
-  return normalized.startsWith(DIR_TOKEN) ? normalized.replaceAll("\\", "/") : normalized;
+  const pathed = normalized.startsWith(DIR_TOKEN) ? normalized.replaceAll("\\", "/") : normalized;
+  // Plugins listen on free local ports, which differ by run.
+  return pathed.replaceAll(/127\.0\.0\.1:\d+/gu, "127.0.0.1:{port}");
 }

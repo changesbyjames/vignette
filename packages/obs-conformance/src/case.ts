@@ -72,6 +72,8 @@ export interface ConformanceCase {
   readonly fake?: FakeObsOptions;
   /** Source plugins the runtime loads besides its built-ins, by name (see `plugins.ts`). */
   readonly plugins?: readonly string[];
+  /** Why the case runs only against the fake OBS, besides fake settings and fake-only steps. */
+  readonly fakeOnly?: string;
   readonly steps: readonly CaseStep[];
 }
 
