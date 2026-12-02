@@ -98,3 +98,30 @@ trace (load and create counts, page hashes, dispose and event marks).
 Three full runs each of every case against the TypeScript runtime, the Rust runtime (JavaScript
 probe through the plugin host), and the Rust-linked probe for the plugin cases: all conform, every
 run.
+
+## 6. Real OBS, and videos
+
+On the Windows test PC's isolated OBS 33.0.1 (obs-websocket 5.7.6, real GPU, password set,
+disposable `vignette-test` collection), with the Rust runtime cross-compiled from macOS
+(`x86_64-pc-windows-gnu`, MinGW; `dlltool` cannot take a target directory with spaces, so build into
+one without):
+
+- **The conformance harness against real OBS**: every case a real OBS can run (10 of 14; `outage`,
+  `failures`, `old-obs` and `plugin-fallback` need the fake) conforms with the TypeScript runtime,
+  the Rust runtime (the JavaScript probe through the plugin host, on Windows), and the Rust-linked
+  probe. This is also the first check of the Rust client's password authentication against OBS.
+- It found three fake-versus-OBS gaps, all in the harness: a real OBS always has a program scene
+  (one outside the harness's scope now reads as `null`); Windows paths (compared with `/` under
+  `{dir}`); and **OBS cannot keep a `null` inside input settings: it reads back as `{}`**. The probe
+  wrote `asset: null`, so its settings never matched, every convergence re-applied them, each
+  re-apply's `InputSettingsChanged` started another, and the loop brought the isolated OBS down. The
+  probe now writes `""`.
+- **Open question**: any plugin whose settings hold a `null` would loop the same way, in either
+  runtime. Both could strip nulls before sending, or treat `{}` as matching `null`. That changes
+  both runtimes' behaviour, so it is left for a decision.
+- **Videos** (not committed; `recordings/` in the worktree): the kitchen-sink show driven by the
+  Rust runtime, with the MoQ plugin through the JavaScript plugin host, recorded by OBS for 37 s;
+  halfway through the runtime is killed and a new one started. OBS stays on air meanwhile (the frame
+  pages keep following the stream; text and MoQ freeze), and the new process adopts everything. The
+  same scenario with the TypeScript runtime, which adopts what the Rust runtime left; and both side
+  by side.
