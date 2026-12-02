@@ -78,8 +78,10 @@ never edit the generated files. `pnpm rust:check` runs fmt, clippy, tests and th
 status, the asset store and the text page. `crates/vignette-native` (plan 019) is an experimental
 runtime that replaces OBS itself: wgpu compositing, CEF for pages, FFmpeg for decoding and encoding,
 publishing to RTSP. It and `packages/moq/native-plugin` are not default workspace members (they need
-FFmpeg's libraries, Ninja, and download CEF): build them with `-p`. `packages/moq/relay` is the MoQ
-relay both `moq` plugins share.
+FFmpeg's libraries, Ninja, and download CEF): build them with `-p`. `pnpm dist:native`
+(`scripts/native-dist.mjs`) builds a platform's self-contained archive from pinned inputs
+(`crates/vignette-native/packaging/`); `.github/workflows/native.yml` builds all five.
+`packages/moq/relay` is the MoQ relay both `moq` plugins share.
 
 `packages/moq` (`@strangecyan/vignette-moq`) and `examples/*` use only `@strangecyan/vignette`'s
 public entries, like any other consumer. So does `packages/obs-conformance` (private), the black-box

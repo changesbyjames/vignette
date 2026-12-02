@@ -31,8 +31,9 @@ one more target of it, in the position `vignette-obs` and OBS hold together toda
    VideoToolbox on macOS (libx264 otherwise), AAC, and any output FFmpeg can mux. RTSP (`rtsp://`,
    announced and recorded to a server such as MediaMTX) is the target; `rtmp://`, `srt://` and files
    come for free, and a file is how the runtime is checked.
-4. **macOS first.** Metal, VideoToolbox and the machine the work is done on. Nothing is
-   macOS-only by design except CEF's app bundle and the preview window's platform code.
+4. **macOS first**, then every platform `vignette-obs` ships for (macOS arm64 and x86_64, Linux
+   x86_64 and arm64, Windows x86_64). Nothing is macOS-only by design except CEF's app bundle and
+   the preview window's platform code (AppKit on macOS, winit elsewhere).
 5. **Plugins are in-process Rust.** A plugin renders one source kind: `create`, `update`, `event`,
    `shown`, `dispose`, as `ObsSourcePlugin` does, but a handle produces pictures (CPU frames or
    wgpu textures) and audio (PCM) instead of naming an OBS input. Plugins are linked in, as with
@@ -74,8 +75,9 @@ at the canvas's frame rate.
 
 ## Follow-ups
 
-- Linux and Windows: wgpu, FFmpeg and CEF all run there; the work is CEF's packaging (no app
-  bundle), shared-texture import through Vulkan or D3D, and the preview window's platform code.
+- Linux and Windows (done in code and in the distribution build, below): wgpu, FFmpeg and CEF all
+  run there; CEF's files sit beside the executable, shared textures import through Direct3D 12 or
+  Vulkan, and the preview is a winit window.
 - Zero-copy encoding: the canvas is read back as NV12 for FFmpeg; an IOSurface-backed
   `CVPixelBuffer` would hand VideoToolbox the GPU's frame directly.
 - Video decoding converts to RGBA on the CPU; decoding to NV12 (or VideoToolbox's hardware
@@ -85,7 +87,18 @@ at the canvas's frame rate.
   harness for this runtime (frames and audio, compared with tolerance, rather than OBS state).
 - Process plugins, through shared memory for frames.
 
+## Distribution
+
+`scripts/native-dist.mjs` (`pnpm dist:native`) builds one platform's self-contained archive:
+`vignette-native` and `vignette-native-moq`, CEF, and FFmpeg's LGPL shared libraries (pinned in
+`crates/vignette-native/packaging/deps.json`: BtbN's builds on Linux and Windows, built from the source
+tarball on macOS), signed on macOS (ad hoc, or Developer ID and notarized from secrets), checked to
+start and to link nothing from the build machine. Linux builds run in a pinned Ubuntu 22.04 image.
+`.github/workflows/native.yml` runs it for all five targets and attaches the archives to releases.
+Without libx264 (GPL), the default H.264 encoder off macOS is the first hardware encoder that opens
+(NVENC, Quick Sync, AMF, Media Foundation on Windows), else OpenH264.
+
 ## Out of scope
 
-Windows and Linux builds, monitoring, multiple outputs, scene transitions (Vignette has none), and
+Monitoring, multiple outputs, scene transitions (Vignette has none), and
 any control besides the stream.
