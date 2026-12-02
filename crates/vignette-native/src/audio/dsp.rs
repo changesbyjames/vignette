@@ -7,6 +7,9 @@ use vignette_target::stream::{AudioChannel, AudioFilter, MixLimiter};
 
 use super::SAMPLE_RATE;
 
+/// The longest sync offset, as the schema allows (`MAX_SYNC_OFFSET_MS`).
+const MAX_SYNC_OFFSET_MS: i64 = 20_000;
+
 /// Decibels to a linear gain.
 pub(crate) fn gain(db: f64) -> f32 {
     10f64.powf(db / 20.0) as f32
@@ -105,7 +108,7 @@ impl ChannelProcessor {
         }
 
         // A positive sync offset delays the sound; a negative one cannot be honoured live.
-        let delay = (channel.sync_offset_ms.max(0) as usize) * SAMPLE_RATE as usize / 1000;
+        let delay = channel.sync_offset_ms.clamp(0, MAX_SYNC_OFFSET_MS) as usize * SAMPLE_RATE as usize / 1000;
         if delay > 0 || !self.delay.is_empty() {
             while self.delay.len() < delay {
                 self.delay.push_back([0.0; 2]);
@@ -118,7 +121,22 @@ impl ChannelProcessor {
                 *frame = self.delay.pop_front().unwrap_or([0.0; 2]);
             }
         }
+
+        // Parameters outside the schema's ranges can still overflow: silence what did, and start
+        // the filters afresh rather than carry the fault into every later block.
+        if !finite(block) {
+            silence_faults(block);
+            *self = Self::default();
+        }
     }
+}
+
+fn finite(block: &[[f32; 2]]) -> bool {
+    block.iter().flatten().all(|sample| sample.is_finite())
+}
+
+pub(crate) fn silence_faults(block: &mut [[f32; 2]]) {
+    block.iter_mut().flatten().filter(|sample| !sample.is_finite()).for_each(|sample| *sample = 0.0);
 }
 
 #[allow(clippy::too_many_lines)]
@@ -217,6 +235,229 @@ pub(crate) struct MixLimiterState {
 
 impl MixLimiterState {
     pub(crate) fn process(&mut self, limiter: &MixLimiter, block: &mut [[f32; 2]]) {
+        silence_faults(block);
         limit(block, &mut self.envelope, limiter.threshold_db, limiter.release_ms);
+        if !self.envelope.is_finite() || !finite(block) {
+            silence_faults(block);
+            self.envelope = 0.0;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::num::NonZeroU64;
+
+    use proptest::prelude::*;
+    use vignette_target::stream::AudioMonitor;
+
+    use super::*;
+
+    fn channel(filters: Vec<AudioFilter>) -> AudioChannel {
+        AudioChannel {
+            balance: 0.0,
+            filters,
+            monitor: AudioMonitor::Off,
+            mono: false,
+            muted: false,
+            sync_offset_ms: 0,
+            tracks: vec![NonZeroU64::new(1).expect("one")],
+            volume_db: 0.0,
+        }
+    }
+
+    /// Any filter, with parameters in the schema's ranges.
+    fn filter() -> impl Strategy<Value = AudioFilter> {
+        let id = "[a-c]";
+        prop_oneof![
+            (id, -30.0f64..30.0).prop_map(|(id, db)| AudioFilter::Gain { id, db }),
+            (id, 1.0f64..1000.0, 1.0f64..1000.0, 1.0f64..32.0, -60.0f64..0.0, -32.0f64..32.0).prop_map(
+                |(id, attack_ms, release_ms, ratio, threshold_db, output_db)| AudioFilter::Compressor {
+                    id,
+                    attack_ms,
+                    release_ms,
+                    ratio,
+                    threshold_db,
+                    output_db
+                }
+            ),
+            (id, -60.0f64..0.0, 1.0f64..1000.0).prop_map(|(id, threshold_db, release_ms)| AudioFilter::Limiter {
+                id,
+                threshold_db,
+                release_ms
+            }),
+            (id, -60.0f64..0.0, -60.0f64..0.0, 1.0f64..1000.0, 1.0f64..1000.0, 1.0f64..1000.0).prop_map(
+                |(id, open_db, close_db, attack_ms, hold_ms, release_ms)| AudioFilter::NoiseGate {
+                    id,
+                    open_db,
+                    close_db,
+                    attack_ms,
+                    hold_ms,
+                    release_ms
+                }
+            ),
+            (id, -60.0f64..0.0).prop_map(|(id, level_db)| AudioFilter::NoiseSuppression { id, level_db }),
+            (id, -20.0f64..20.0, -20.0f64..20.0, -20.0f64..20.0)
+                .prop_map(|(id, low_db, mid_db, high_db)| AudioFilter::Eq { id, low_db, mid_db, high_db }),
+        ]
+    }
+
+    /// A channel with parameters in the schema's ranges.
+    fn any_channel() -> impl Strategy<Value = AudioChannel> {
+        (
+            prop::collection::vec(filter(), 0..5),
+            -100.0f64..26.0,
+            -1.0f64..1.0,
+            any::<bool>(),
+            any::<bool>(),
+            -950i64..20_000,
+        )
+            .prop_map(|(filters, volume_db, balance, mono, muted, sync_offset_ms)| AudioChannel {
+                volume_db,
+                balance,
+                mono,
+                muted,
+                sync_offset_ms,
+                ..channel(filters)
+            })
+    }
+
+    fn block(samples: &[f32]) -> Vec<[f32; 2]> {
+        samples.chunks_exact(2).map(|pair| [pair[0], pair[1]]).collect()
+    }
+
+    proptest! {
+        /// In-range parameters and samples as loud as a source may push: every output is finite,
+        /// block after block, while the channel's settings change between blocks.
+        #[test]
+        fn processing_stays_finite(
+            channels in prop::collection::vec(any_channel(), 1..6),
+            samples in prop::collection::vec(-64.0f32..64.0, 0..4096),
+        ) {
+            let mut processor = ChannelProcessor::default();
+            for channel in &channels {
+                let mut frames = block(&samples);
+                processor.process(channel, &mut frames);
+                prop_assert!(finite(&frames));
+            }
+        }
+
+        /// A NaN or infinity reaching a channel (say, from a plugin that bypasses the ring) is
+        /// silenced, and the filters recover: the next clean block is finite.
+        #[test]
+        fn a_fault_does_not_poison_later_blocks(
+            channel in any_channel(),
+            fault in prop_oneof![Just(f32::NAN), Just(f32::INFINITY), Just(f32::NEG_INFINITY)],
+            at in 0usize..1024,
+        ) {
+            let mut processor = ChannelProcessor::default();
+            let mut faulty = vec![[0.25f32, -0.25]; 1024];
+            faulty[at] = [fault, fault];
+            processor.process(&channel, &mut faulty);
+            prop_assert!(finite(&faulty));
+            let mut clean = vec![[0.25f32, -0.25]; 1024];
+            processor.process(&channel, &mut clean);
+            prop_assert!(finite(&clean));
+        }
+
+        /// The limiter's attack is instant: nothing leaves it above its threshold.
+        #[test]
+        fn the_limiter_holds_its_threshold(
+            threshold_db in -60.0f64..0.0,
+            release_ms in 1.0f64..1000.0,
+            samples in prop::collection::vec(-64.0f32..64.0, 2..4096),
+        ) {
+            let mut frames = block(&samples);
+            let mut envelope = 0.0;
+            limit(&mut frames, &mut envelope, threshold_db, release_ms);
+            let threshold = gain(threshold_db);
+            prop_assert!(frames.iter().flatten().all(|sample| sample.abs() <= threshold * 1.0001));
+        }
+
+        /// The mix limiter holds too, and turns faults into silence.
+        #[test]
+        fn the_mix_limiter_holds_and_recovers(
+            threshold_db in -60.0f64..0.0,
+            samples in prop::collection::vec(prop_oneof![9 => -64.0f32..64.0, 1 => Just(f32::NAN)], 2..2048),
+        ) {
+            let mut state = MixLimiterState::default();
+            let limiter = MixLimiter { threshold_db, release_ms: 60.0 };
+            let mut frames = block(&samples);
+            state.process(&limiter, &mut frames);
+            let threshold = gain(threshold_db);
+            prop_assert!(frames.iter().flatten().all(|sample| sample.is_finite() && sample.abs() <= threshold * 1.0001));
+        }
+
+        /// A flat EQ is transparent: its three bands sum back to the input.
+        #[test]
+        fn a_flat_eq_is_transparent(samples in prop::collection::vec(-1.0f32..1.0, 2..4096)) {
+            let mut processor = ChannelProcessor::default();
+            let eq = AudioFilter::Eq { id: "eq".into(), low_db: 0.0, mid_db: 0.0, high_db: 0.0 };
+            let mut frames = block(&samples);
+            processor.process(&channel(vec![eq]), &mut frames);
+            for (output, input) in frames.iter().flatten().zip(&samples) {
+                prop_assert!((output - input).abs() < 1e-4, "{output} for {input}");
+            }
+        }
+
+        /// A positive sync offset delays the sound by exactly that many frames, across blocks.
+        #[test]
+        fn the_sync_offset_is_an_exact_delay(
+            offset_ms in 0i64..100,
+            samples in prop::collection::vec(-1.0f32..1.0, 2..8192),
+            block_frames in 1usize..2048,
+        ) {
+            let mut processor = ChannelProcessor::default();
+            let channel = AudioChannel { sync_offset_ms: offset_ms, ..channel(Vec::new()) };
+            let input = block(&samples);
+            let mut output = Vec::new();
+            for chunk in input.chunks(block_frames) {
+                let mut frames = chunk.to_vec();
+                processor.process(&channel, &mut frames);
+                output.extend(frames);
+            }
+            let delay = offset_ms as usize * SAMPLE_RATE as usize / 1000;
+            for (index, frame) in output.iter().enumerate() {
+                let expected = if index < delay { [0.0, 0.0] } else { input[index - delay] };
+                prop_assert_eq!(*frame, expected);
+            }
+        }
+
+        /// Mute silences; mono makes both sides equal; full balance silences the other side; the
+        /// gain filter scales exactly.
+        #[test]
+        fn the_channel_controls_do_what_they_say(
+            samples in prop::collection::vec(-1.0f32..1.0, 2..2048),
+            db in -30.0f64..30.0,
+        ) {
+            let run = |channel: AudioChannel| {
+                let mut frames = block(&samples);
+                ChannelProcessor::default().process(&channel, &mut frames);
+                frames
+            };
+            let muted = run(AudioChannel { muted: true, ..channel(Vec::new()) });
+            let mono = run(AudioChannel { mono: true, ..channel(Vec::new()) });
+            let left = run(AudioChannel { balance: -1.0, ..channel(Vec::new()) });
+            let right = run(AudioChannel { balance: 1.0, ..channel(Vec::new()) });
+            prop_assert!(muted.iter().flatten().all(|sample| *sample == 0.0));
+            prop_assert!(mono.iter().all(|frame| frame[0] == frame[1]));
+            prop_assert!(left.iter().all(|frame| frame[1] == 0.0));
+            prop_assert!(right.iter().all(|frame| frame[0] == 0.0));
+            let scaled = run(channel(vec![AudioFilter::Gain { id: "g".into(), db }]));
+            for (output, input) in scaled.iter().flatten().zip(&samples) {
+                prop_assert!((output - input * gain(db)).abs() <= 1e-6 * gain(db).max(1.0));
+            }
+        }
+    }
+
+    /// Outside the schema's range, a sync offset used to overflow (`usize` multiplication) or ask
+    /// for a buffer of hours.
+    #[test]
+    fn an_out_of_range_sync_offset_is_clamped() {
+        let mut processor = ChannelProcessor::default();
+        let channel = AudioChannel { sync_offset_ms: i64::MAX, ..channel(Vec::new()) };
+        let mut frames = vec![[0.5f32; 2]; 1024];
+        processor.process(&channel, &mut frames);
+        assert_eq!(processor.delay.len(), MAX_SYNC_OFFSET_MS as usize * SAMPLE_RATE as usize / 1000);
     }
 }

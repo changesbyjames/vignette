@@ -37,6 +37,7 @@ pub(crate) struct Config {
     pub(crate) dir: PathBuf,
     pub(crate) output: Option<OutputOptions>,
     pub(crate) preview: Option<PreviewSink>,
+    pub(crate) stats: Option<Duration>,
     #[cfg(feature = "web")]
     pub(crate) web: Option<crate::web::WebHost>,
 }
@@ -59,6 +60,7 @@ pub(crate) struct Engine {
     dir: PathBuf,
     output: Option<OutputOptions>,
     preview: Option<PreviewSink>,
+    stats: Option<Duration>,
     #[cfg(feature = "web")]
     web: Option<crate::web::WebHost>,
     status: watch::Sender<TargetStatus>,
@@ -71,6 +73,9 @@ pub(crate) struct Engine {
     entries: IndexMap<String, Entry>,
     /// Messages read ahead while coalescing updates.
     pending: VecDeque<StreamMessage>,
+    /// Events read ahead while coalescing updates: they follow an update, so they are routed once
+    /// it is applied (a source it creates would otherwise miss them).
+    deferred: Vec<ShowEvent>,
 }
 
 impl Engine {
@@ -94,6 +99,7 @@ impl Engine {
             dir: config.dir,
             output: config.output,
             preview: config.preview,
+            stats: config.stats,
             #[cfg(feature = "web")]
             web: config.web,
             status,
@@ -104,6 +110,7 @@ impl Engine {
             setup: None,
             entries: IndexMap::new(),
             pending: VecDeque::new(),
+            deferred: Vec::new(),
         }
     }
 
@@ -138,6 +145,9 @@ impl Engine {
                 Some(Ok(StreamMessage::UpdateMessage(update))) => {
                     let snapshot = self.latest(update.snapshot, &mut stream);
                     self.apply(snapshot).await;
+                    for event in std::mem::take(&mut self.deferred) {
+                        self.route(&event);
+                    }
                 }
                 Some(Ok(StreamMessage::EventMessage(event))) => self.route(&event.event),
                 Some(Err(error)) => {
@@ -150,13 +160,13 @@ impl Engine {
     }
 
     /// The newest snapshot among `snapshot` and the updates already waiting behind it; events in
-    /// between are routed, and anything else is kept for after it.
+    /// between are deferred until it is applied, and anything else is kept for after it.
     fn latest(&mut self, mut snapshot: Snapshot, stream: &mut Option<MessageStream>) -> Snapshot {
         let Some(reader) = stream.as_mut() else { return snapshot };
         while self.pending.is_empty() {
             match reader.next().now_or_never() {
                 Some(Some(Ok(StreamMessage::UpdateMessage(update)))) => snapshot = update.snapshot,
-                Some(Some(Ok(StreamMessage::EventMessage(event)))) => self.route(&event.event),
+                Some(Some(Ok(StreamMessage::EventMessage(event)))) => self.deferred.push(event.event),
                 Some(Some(Ok(other))) => self.pending.push_back(other),
                 Some(Some(Err(error))) => {
                     tracing::warn!("stream: {error}");
@@ -188,6 +198,7 @@ impl Engine {
                 self.output.clone(),
                 self.preview.clone(),
                 self.connection.clone(),
+                self.stats,
             ));
         }
 

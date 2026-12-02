@@ -21,8 +21,13 @@ struct ImageHandle {
 
 async fn load(context: &SourceContext, src: &str) -> Result<(), PluginError> {
     let path = context.resolve_asset(src)?;
+    let largest = context.gpu().device.limits().max_texture_dimension_2d;
     let frame = tokio::task::spawn_blocking(move || {
-        let image = image::open(&path).map_err(|error| PluginError::new(format!("{}: {error}", path.display())))?;
+        let mut image = image::open(&path).map_err(|error| PluginError::new(format!("{}: {error}", path.display())))?;
+        // Larger than a texture can be: scaled down to fit, as it is stretched over the source anyway.
+        if image.width() > largest || image.height() > largest {
+            image = image.resize(largest, largest, image::imageops::FilterType::Triangle);
+        }
         let rgba = image.into_rgba8();
         Ok::<_, PluginError>(CpuFrame::rgba(rgba.width(), rgba.height(), rgba.into_raw()))
     })

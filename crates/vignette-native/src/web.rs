@@ -362,6 +362,11 @@ wrap_app! {
             if std::env::var_os("DISPLAY").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_none() {
                 command_line.append_switch_with_value(Some(&"ozone-platform".into()), Some(&"headless".into()));
             }
+            // One renderer process per site, not per page: every text page is a `file:` page and every
+            // frame page comes from the composer, so a show with many of them shares a process or two
+            // (100 text sources: 0.9 GB rather than 12 GB; 32 same-site animated pages: 0.8 GB rather
+            // than 4.7 GB, still painting every frame). Pages of different sites stay apart.
+            command_line.append_switch(Some(&"process-per-site".into()));
             // Pages play media without a click, as OBS's browser source lets them.
             command_line.append_switch_with_value(
                 Some(&"autoplay-policy".into()),

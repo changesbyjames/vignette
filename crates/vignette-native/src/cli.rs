@@ -52,6 +52,10 @@ struct Args {
     /// Show the program in a window. Closing it closes only the preview.
     #[arg(long)]
     preview: bool,
+    /// Write the pipeline's statistics (frame rate, late and dropped frames, drawing, readback and
+    /// encoding times) to stderr as a JSON line every this many seconds.
+    #[arg(long, value_name = "SECONDS")]
+    stats: Option<f64>,
 }
 
 /// Runs the command line with `plugins` registered after the built-ins, so they win per kind.
@@ -165,6 +169,9 @@ async fn run(
     #[cfg(feature = "web")] web: Option<crate::web::WebHost>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let mut builder = NativeRuntime::builder().gpu(gpu).dir(dir);
+    if let Some(seconds) = args.stats.filter(|seconds| seconds.is_finite() && *seconds > 0.0) {
+        builder = builder.stats(std::time::Duration::from_secs_f64(seconds));
+    }
     if let Some(preview) = preview {
         builder = builder.preview(preview);
     }

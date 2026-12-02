@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use ffmpeg_next as ffmpeg;
 
 use crate::plugin::{PluginError, SourceContext};
-use crate::video::{CpuFrame, VideoFrame};
+use crate::video::{CpuFrame, VideoFrame, YuvFrame, YuvMatrix};
 
 /// Sound is pushed this far ahead of its picture, for the mixer's prebuffer and block.
 const AUDIO_LEAD: Duration = Duration::from_millis(70);
@@ -281,9 +281,9 @@ fn play(
         match pending {
             Pending::Picture(picture) => {
                 if let Some(video) = video.as_mut()
-                    && let Some(frame) = to_rgba(video, &picture)
+                    && let Some(frame) = to_frame(video, &picture)
                 {
-                    context.video().present(VideoFrame::Cpu(frame));
+                    context.video().present(frame);
                 }
             }
             Pending::Sound(samples, channels, rate) => context.audio().push_interleaved(&samples, channels, rate),
@@ -335,6 +335,45 @@ fn wait_until(due: Instant, control: &Receiver<Control>) -> Option<Control> {
     }
 }
 
+/// A decoded picture as the compositor takes it: 4:2:0 as its own planes (converted on the GPU,
+/// through the stream's matrix), anything else converted to RGBA here.
+fn to_frame(video: &mut VideoDecoding, decoded: &ffmpeg::frame::Video) -> Option<VideoFrame> {
+    use ffmpeg::format::Pixel;
+    match decoded.format() {
+        Pixel::YUV420P | Pixel::YUVJ420P => to_yuv(decoded).map(VideoFrame::Yuv),
+        _ => to_rgba(video, decoded).map(VideoFrame::Cpu),
+    }
+}
+
+/// The stream's matrix: as tagged, else BT.709, as Chromium (the DOM target) assumes for untagged
+/// video of any size (measured: an untagged 360p VP9 shows the same colours as a BT.709 one).
+fn matrix(decoded: &ffmpeg::frame::Video) -> YuvMatrix {
+    use ffmpeg::color::Space;
+    match decoded.color_space() {
+        Space::BT470BG | Space::SMPTE170M | Space::FCC => YuvMatrix::Bt601,
+        _ => YuvMatrix::Bt709,
+    }
+}
+
+fn to_yuv(decoded: &ffmpeg::frame::Video) -> Option<YuvFrame> {
+    let (width, height) = (decoded.width(), decoded.height());
+    if width == 0 || height == 0 {
+        return None;
+    }
+    let rows = [height, height.div_ceil(2), height.div_ceil(2)];
+    let mut planes: [Vec<u8>; 3] = Default::default();
+    let mut strides = [0u32; 3];
+    for plane in 0..3 {
+        let stride = decoded.stride(plane);
+        let bytes = stride * rows[plane] as usize;
+        planes[plane] = decoded.data(plane).get(..bytes)?.to_vec();
+        strides[plane] = u32::try_from(stride).ok()?;
+    }
+    let full_range =
+        decoded.format() == ffmpeg::format::Pixel::YUVJ420P || decoded.color_range() == ffmpeg::color::Range::JPEG;
+    Some(YuvFrame { width, height, planes, strides, matrix: matrix(decoded), full_range })
+}
+
 fn to_rgba(video: &mut VideoDecoding, decoded: &ffmpeg::frame::Video) -> Option<CpuFrame> {
     let (width, height) = (decoded.width(), decoded.height());
     if width == 0 || height == 0 {
@@ -354,6 +393,9 @@ fn to_rgba(video: &mut VideoDecoding, decoded: &ffmpeg::frame::Video) -> Option<
             ffmpeg::software::scaling::Flags::BILINEAR,
         )
         .ok();
+        if let Some(scaler) = video.scaler.as_mut() {
+            use_stream_colors(scaler, matrix(decoded), decoded.color_range() == ffmpeg::color::Range::JPEG);
+        }
     }
     let scaler = video.scaler.as_mut()?;
     let mut rgba = ffmpeg::frame::Video::empty();
@@ -369,6 +411,32 @@ fn to_rgba(video: &mut VideoDecoding, decoded: &ffmpeg::frame::Video) -> Option<
     // Video is opaque.
     frame.premultiplied = true;
     Some(frame)
+}
+
+/// Converts through the stream's matrix and range: swscale otherwise assumes BT.601, which shifts
+/// the colours of HD video.
+#[allow(unsafe_code)]
+fn use_stream_colors(scaler: &mut ffmpeg::software::scaling::Context, matrix: YuvMatrix, full_range: bool) {
+    use ffmpeg::ffi;
+    let colorspace = match matrix {
+        YuvMatrix::Bt709 => ffi::SWS_CS_ITU709,
+        YuvMatrix::Bt601 => ffi::SWS_CS_ITU601,
+    };
+    // SAFETY: the context is live and owned here; the coefficient tables are FFmpeg's statics.
+    unsafe {
+        let coefficients = ffi::sws_getCoefficients(colorspace);
+        let output = ffi::sws_getCoefficients(ffi::SWS_CS_DEFAULT);
+        ffi::sws_setColorspaceDetails(
+            scaler.as_mut_ptr(),
+            coefficients,
+            i32::from(full_range),
+            output,
+            1,
+            0,
+            1 << 16,
+            1 << 16,
+        );
+    }
 }
 
 /// A decoded audio frame as interleaved `f32` samples, its channel count and its rate. The rate is

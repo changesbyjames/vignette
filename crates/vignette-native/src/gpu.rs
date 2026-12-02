@@ -49,6 +49,15 @@ impl Gpu {
             ..Default::default()
         }))
         .map_err(|error| GpuError(error.to_string()))?;
+        // wgpu panics on an uncaught validation error by default, which would end the compositor
+        // over one bad frame from a plugin. Log it instead: the first few, then one in a thousand.
+        let errors = std::sync::atomic::AtomicU64::new(0);
+        device.on_uncaptured_error(std::sync::Arc::new(move |error| {
+            let count = errors.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if count < 10 || count.is_multiple_of(1000) {
+                tracing::error!("GPU error ({} so far): {error}", count + 1);
+            }
+        }));
         Ok(Self { instance, adapter, device, queue })
     }
 }

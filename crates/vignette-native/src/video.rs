@@ -37,12 +37,61 @@ impl CpuFrame {
     }
 }
 
+/// The matrix that turns a video's Y′CbCr into R′G′B′.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum YuvMatrix {
+    /// ITU-R BT.709: HD video.
+    Bt709,
+    /// ITU-R BT.601: SD video.
+    Bt601,
+}
+
+/// A 4:2:0 picture as the decoder made it: full-size luma and half-size Cb and Cr planes, each a
+/// byte per sample, converted to RGB on the GPU.
+#[derive(Debug, Clone)]
+pub struct YuvFrame {
+    /// Width in pixels.
+    pub width: u32,
+    /// Height in pixels.
+    pub height: u32,
+    /// The Y, Cb and Cr planes: `strides[i]` bytes per row; the chroma planes are
+    /// `width.div_ceil(2)` × `height.div_ceil(2)`.
+    pub planes: [Vec<u8>; 3],
+    /// Bytes per row of each plane.
+    pub strides: [u32; 3],
+    /// The conversion matrix.
+    pub matrix: YuvMatrix,
+    /// Full range (0–255) rather than video range (16–235 luma, 16–240 chroma).
+    pub full_range: bool,
+}
+
+impl YuvFrame {
+    /// Each plane's size in samples.
+    pub(crate) fn plane_sizes(&self) -> [(u32, u32); 3] {
+        let chroma = (self.width.div_ceil(2), self.height.div_ceil(2));
+        [(self.width, self.height), chroma, chroma]
+    }
+
+    /// Whether every plane holds its rows.
+    pub(crate) fn is_complete(&self) -> bool {
+        self.width > 0
+            && self.height > 0
+            && self.plane_sizes().iter().zip(&self.planes).zip(&self.strides).all(
+                |(((width, height), plane), stride)| {
+                    *stride >= *width && (*stride as usize) * (*height as usize) <= plane.len()
+                },
+            )
+    }
+}
+
 /// One picture of a source. Its size need not be the source's declared size: the compositor maps
 /// the whole frame onto it, as a browser scales an element's content.
 #[derive(Debug, Clone)]
 pub enum VideoFrame {
     /// Pixels in memory, uploaded by the compositor.
     Cpu(CpuFrame),
+    /// Video's own planes, uploaded by the compositor and converted to RGB as it draws. Opaque.
+    Yuv(YuvFrame),
     /// A texture on the runtime's GPU device ([`crate::Gpu`]), `Rgba8Unorm` or `Bgra8Unorm`,
     /// with `TEXTURE_BINDING` usage.
     Texture {
@@ -56,6 +105,9 @@ pub enum VideoFrame {
 /// Generations are unique across slots and presents, so a cleared and re-presented slot never
 /// repeats one.
 static NEXT_GENERATION: AtomicU64 = AtomicU64::new(1);
+
+/// Frames presented by every source, for the pipeline's statistics.
+pub(crate) static PRESENTED: AtomicU64 = AtomicU64::new(0);
 
 /// The latest frame of one source, with a generation that changes on every present or clear.
 #[derive(Debug, Default)]
@@ -85,6 +137,7 @@ pub struct VideoOutput {
 impl VideoOutput {
     /// Shows `frame` from the next composited frame on, until another is presented.
     pub fn present(&self, frame: VideoFrame) {
+        PRESENTED.fetch_add(1, Ordering::Relaxed);
         self.slot.set(Some(frame));
     }
 

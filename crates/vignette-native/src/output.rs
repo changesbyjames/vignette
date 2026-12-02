@@ -11,6 +11,7 @@ use vignette_target::status::{Connection, ConnectionPhase};
 
 use crate::audio::{BLOCK_FRAMES, SAMPLE_RATE};
 use crate::compositor::Nv12Frame;
+use crate::stats::Stats;
 
 /// Video timestamps are in 1/90000 s.
 pub(crate) const VIDEO_TIME_BASE: i32 = 90_000;
@@ -66,10 +67,11 @@ pub(crate) fn spawn(
     frame_rate: f64,
     media: Receiver<Media>,
     connection: watch::Sender<Option<Connection>>,
+    stats: std::sync::Arc<Stats>,
 ) -> JoinHandle<()> {
     std::thread::Builder::new()
         .name("vignette-output".into())
-        .spawn(move || run(&options, width, height, frame_rate, &media, &connection))
+        .spawn(move || run(&options, (width, height, frame_rate), &media, &connection, &stats))
         .expect("spawn the output thread")
 }
 
@@ -79,11 +81,10 @@ fn report(connection: &watch::Sender<Option<Connection>>, phase: ConnectionPhase
 
 fn run(
     options: &OutputOptions,
-    width: u32,
-    height: u32,
-    frame_rate: f64,
+    (width, height, frame_rate): (u32, u32, f64),
     media: &Receiver<Media>,
     connection: &watch::Sender<Option<Connection>>,
+    stats: &Stats,
 ) {
     if let Err(error) = ffmpeg::init() {
         report(connection, ConnectionPhase::Closed, Some(error.to_string()));
@@ -100,8 +101,14 @@ fn run(
                 loop {
                     match media.recv_timeout(Duration::from_millis(250)) {
                         Ok(item) => {
+                            let video = matches!(item, Media::Video { .. });
+                            let started = Instant::now();
                             if let Err(error) = session.write(item) {
                                 break error.to_string();
+                            }
+                            if video {
+                                stats.encode.record(started.elapsed());
+                                stats.encoded.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                             }
                         }
                         Err(RecvTimeoutError::Timeout) => {}
@@ -212,7 +219,13 @@ fn open_named_encoder(
     video.set_time_base((1, VIDEO_TIME_BASE));
     video.set_frame_rate(Some(frame_rate_rational(frame_rate)));
     video.set_bit_rate(options.video_bitrate);
-    video.set_max_bit_rate(options.video_bitrate);
+    // VideoToolbox takes a maximum as a hard one-second data-rate limit and stays well under it:
+    // capped at the target it delivered about 70% of it (6 Mb/s gave 4.2), while uncapped it holds
+    // the average (6.02) with one-second peaks within 5%. The other encoders' constant-bitrate
+    // modes expect the maximum to be the target.
+    if name != "h264_videotoolbox" {
+        video.set_max_bit_rate(options.video_bitrate);
+    }
     video.set_gop((frame_rate * options.keyframe_seconds).round().max(1.0) as u32);
     video.set_max_b_frames(0);
     video.set_colorspace(ffmpeg::color::Space::BT709);
@@ -469,5 +482,45 @@ fn copy_plane(picture: &mut ffmpeg::frame::Video, plane: usize, source: &[u8], w
     for row in 0..rows {
         let from = &source[row * width..(row + 1) * width];
         data[row * stride..row * stride + width].copy_from_slice(from);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    proptest! {
+        /// NV12's interleaved chroma splits into planar U and V, sample for sample, whatever
+        /// FFmpeg's strides.
+        #[test]
+        fn chroma_splits_into_planes(half_width in 1usize..200, half_height in 1usize..120, seed in any::<u64>()) {
+            let (width, height) = (half_width * 2, half_height * 2);
+            let uv: Vec<u8> = (0..half_width * 2 * half_height).map(|index| (index as u64).wrapping_mul(seed | 1).rotate_left(7) as u8).collect();
+            let mut picture = ffmpeg::frame::Video::new(ffmpeg::format::Pixel::YUV420P, width as u32, height as u32);
+            split_chroma(&mut picture, &uv, half_width, half_height);
+            for row in 0..half_height {
+                for column in 0..half_width {
+                    prop_assert_eq!(picture.data(1)[row * picture.stride(1) + column], uv[(row * half_width + column) * 2]);
+                    prop_assert_eq!(picture.data(2)[row * picture.stride(2) + column], uv[(row * half_width + column) * 2 + 1]);
+                }
+            }
+        }
+
+        /// The frame rate's rational is the rate: exact for whole rates, NTSC's /1001 for the rest.
+        #[test]
+        fn frame_rates_become_close_rationals(rate in 1.0f64..240.0) {
+            let rational = frame_rate_rational(rate);
+            prop_assert!(rational.denominator() > 0);
+            let value = f64::from(rational.numerator()) / f64::from(rational.denominator());
+            prop_assert!((value - rate).abs() < 0.001, "{value} for {rate}");
+        }
+    }
+
+    #[test]
+    fn ntsc_rates_are_exact() {
+        assert_eq!(frame_rate_rational(30_000.0 / 1001.0), ffmpeg::Rational::new(30_000, 1001));
+        assert_eq!(frame_rate_rational(60.0), ffmpeg::Rational::new(60, 1));
     }
 }

@@ -27,6 +27,7 @@ pub mod plugin;
 pub mod preview;
 pub mod sources;
 mod state;
+mod stats;
 mod video;
 #[cfg(feature = "web")]
 pub mod web;
@@ -42,7 +43,7 @@ pub use audio::{AudioOutput, BLOCK_FRAMES, SAMPLE_RATE};
 pub use gpu::{Gpu, GpuError};
 pub use output::OutputOptions;
 pub use plugin::{PluginError, SourceContext, SourceHandle, SourcePlugin, Updated};
-pub use video::{CpuFrame, PixelFormat, VideoFrame, VideoOutput};
+pub use video::{CpuFrame, PixelFormat, VideoFrame, VideoOutput, YuvFrame, YuvMatrix};
 
 use engine::{Command, Config, Engine};
 
@@ -55,6 +56,7 @@ pub struct NativeRuntimeBuilder {
     output: Option<OutputOptions>,
     gpu: Option<Gpu>,
     preview: Option<preview::PreviewSink>,
+    stats: Option<std::time::Duration>,
     #[cfg(feature = "web")]
     web: Option<web::WebHost>,
 }
@@ -98,6 +100,13 @@ impl NativeRuntimeBuilder {
         self
     }
 
+    /// Writes the pipeline's statistics (frame rate, late and dropped frames, drawing, readback and
+    /// encoding times) to stderr as a JSON line every `interval`.
+    pub fn stats(mut self, interval: std::time::Duration) -> Self {
+        self.stats = Some(interval);
+        self
+    }
+
     /// Renders with this device instead of opening the default one.
     pub fn gpu(mut self, gpu: Gpu) -> Self {
         self.gpu = Some(gpu);
@@ -129,6 +138,7 @@ impl NativeRuntimeBuilder {
             dir,
             output: self.output,
             preview: self.preview,
+            stats: self.stats,
             #[cfg(feature = "web")]
             web: self.web,
         };
