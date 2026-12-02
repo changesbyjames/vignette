@@ -3,13 +3,52 @@
 An experimental runtime that does for a [Vignette](https://github.com/changesbyjames/vignette) show
 what OBS does, in one process: it follows the show's stream, renders each source through its plugin,
 composites the active scene with wgpu, mixes the sound, and encodes (H.264 and AAC through FFmpeg's
-libraries) and publishes the program to RTSP, or anything else FFmpeg writes. Nothing directs it but
-the stream. It is headless, with an optional preview window. It runs on macOS (arm64, x86_64), Linux
-(x86_64, arm64) and Windows (x86_64).
+libraries) and publishes the program to RTMP, RTSP, SRT or a file, and records it. Nothing directs
+what it shows but the stream; a program can drive how it encodes and where it publishes (below). It
+is headless, with an optional preview window. It runs on macOS (arm64, x86_64), Linux (x86_64,
+arm64) and Windows (x86_64).
 
 ```sh
 vignette-native http://127.0.0.1:3000/stream --output rtsp://127.0.0.1:8554/show --preview
+vignette-native http://127.0.0.1:3000/stream --size 1280x720 --fps 30 --output rtmp://… --record recordings/
 ```
+
+## Driving it from a program
+
+`vignette-native - --control` speaks the control protocol (`vignette_native_process::protocol`,
+plan 021) on stdio, one JSON message per line:
+
+- **In**: `{"type":"configure","encoding":{…},"outputs":[…],"statsSeconds":5}` and
+  `{"type":"stream","message":<stream message>}`. `encoding` sets the frame size (the canvas is
+  scaled to it), frame rate, bitrates, keyframe interval and encoder; without it the canvas decides.
+  Each output is `{"id","kind":"stream","url"}` (reconnecting after a failure) or
+  `{"id","kind":"record","directory"}` (a new fragmented MP4 each time it starts). One encode feeds
+  them all; each muxes on its own thread, joins at a keyframe (forced when it opens), and drops to
+  the next keyframe when it falls behind. A new configuration opens and closes outputs while the
+  runtime runs; another encoding restarts the encoder. The sources are untouched either way.
+- **Out**: `hello` (protocol, version, GPU, source kinds), `status` (the `TargetStatus` line),
+  `outputs` (each output's phase, error and recording file), and `stats` every interval: frames
+  composited, late and dropped, encoding and drawing times, each output's bytes, bitrate and
+  congestion, and each source's frame rate.
+- Closing stdin disposes every source, finishes the outputs, and exits.
+
+Two drivers speak it and supervise the runtime: `nativeTarget` from `@strangecyan/vignette/native`
+(TypeScript) and `NativeProcess` from `vignette-native-process` (Rust, without FFmpeg, Chromium or
+wgpu). When the runtime exits unasked, or reports nothing for three statistics intervals, they start
+it again after a backoff and replay the configuration, the setup and the latest update; meanwhile
+the status is `error`, saying so, and the outputs `retry-wait`.
+
+**Process plugins**: `--source <executable>` runs a plugin speaking the OBS runtime's plugin
+protocol with native inputs (`vignette_native_process::plugin::serve`): for each source it names an
+input, a built-in kind with props, `live` (`{ url, video }`, a stream played and reopened as it
+ends) or `file` (`{ path, loop, video }`), and the runtime renders the source as it. Plugins run
+with `VIGNETTE_PLUGIN_TARGET=native` (`obs` under the OBS runtime) and the runtime's environment, so
+one executable can serve both runtimes and read an application's settings.
+
+Releases carry each platform's archive and its `.sha256`: the executable is
+`vignette-native-<version>-<target>/vignette-native.app/Contents/MacOS/vignette-native` on macOS and
+`vignette-native-<version>-<target>/vignette-native(.exe)` elsewhere, for an application to pin and
+download as it does OBS.
 
 ## Distributions
 
@@ -79,7 +118,7 @@ Chromium on purpose. On Linux the executables also need to find `libcef.so` and 
 - **Mixing**: each source's channel (filters, volume, mono, balance, mute, sync offset) when the
   active scene shows it, then the show mix's volume and limiter. 48 kHz stereo.
 - **Status** is `TargetStatus`, written by `--status-json` as `vignette-obs` writes it; a revision
-  settles once a composited frame shows it; `connection` is the output's.
+  settles once a composited frame shows it; `connection` is the first stream output's.
 - **The kernel** (`vignette_target::kernel`, shared with `vignette-obs`) follows the stream and
   drives the sources, one task each; this crate is its `NativeMedium`: handles from the plugins,
   each source's outputs kept across handles and fenced (a replaced handle's late frames are
@@ -90,11 +129,11 @@ Chromium on purpose. On Linux the executables also need to find `libcef.so` and 
 A build with more plugins: `vignette_native::cli::main_with(vec![Arc::new(MyPlugin)])`, bundled with
 `vignette-native-bundle <executable>`.
 
-`--stats <seconds>` writes the pipeline's statistics as JSON lines on stderr: frame rate, late and
-dropped frames, drawing, readback and encoding times, frames presented by sources. Video in 4:2:0
-(H.264, HEVC and VP9 in practice) is uploaded as its planes and converted on the GPU with the
-stream's matrix (BT.709 when untagged, as Chromium assumes). Chromium runs one renderer process per
-site, so many text or frame pages share one.
+`--stats <seconds>` writes the statistics report as JSON lines on stderr: frame rate, late and
+dropped frames, drawing, readback and encoding times, each output's traffic, each source's frame
+rate. Video in 4:2:0 (H.264, HEVC and VP9 in practice) is uploaded as its planes and converted on
+the GPU with the stream's matrix (BT.709 when untagged, as Chromium assumes). Chromium runs one
+renderer process per site, so many text or frame pages share one.
 
 Testing: `cargo test -p vignette-native` (property tests, GPU tests and the randomized engine race
 test; `PROPTEST_CASES=3000` for a soak), the fuzz targets in `crates/vignette-target/fuzz`

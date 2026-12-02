@@ -1,6 +1,6 @@
 # Plan 021 — The native runtime, orchestrated: control protocol, drivers, plugins, stats
 
-Status: IN PROGRESS
+Status: DONE
 
 ## Why
 
@@ -73,3 +73,26 @@ and its plugins must be linked in.
 The application side (conservation.tv: an output's `render: obs | native`, the agent's renderer
 split, its `ctv-stream` plugin as a Rust executable for both runtimes) is planned and built in its
 own repository against this.
+
+## Result
+
+- Phases 1 and 2: `NativeRuntime::configure`; one encoder feeds any number of outputs, each its own
+  muxer and queue. Checked against MediaMTX: a 1920×1080 canvas scaled to 1280×720 published over
+  RTMP and recorded at once, a recording added and the stream removed while running, every output
+  `closed` at shutdown; `StatsReport`s each second (frame, encoder, per-output bitrate and
+  congestion, per-source frame rate). `NativeProcess` settles a show, and after a SIGKILL (or a
+  SIGSTOP, as a stall: killed after 10 s of silence) starts the runtime again and replays it to
+  `settled` with the same sources live, then disposes cleanly.
+- Phase 3: a scratch plugin serving a `stream` kind to both runtimes from one executable played an
+  RTMP input through `live` at the canvas's frame rate, in its item's place.
+- Phase 4: `nativeTarget` behaves as `NativeProcess` does (settle, restart and replay after a kill,
+  outputs closed by a new configuration, dispose). `obsTarget` takes `env` too. Both OBS conformance
+  runs conform.
+- Phase 5: the native workflow already attaches each platform's archive and `.sha256` to a
+  published release; the README gives the executable's path inside each, for pinning.
+
+## Follow-ups
+
+- Tests for the drivers against a fake runtime executable (they were checked by hand here).
+- A process plugin's own `input` notification (its input changing unasked) is not taken by the
+  native runtime: the plugin answers `update` instead.

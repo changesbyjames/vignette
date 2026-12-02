@@ -35,6 +35,7 @@ workspace and verification commands.
 | 018 | Make the OBS runtime Rust only, in place | P1 | L | 017 | DONE |
 | 019 | An experimental native runtime: composite, encode and publish without OBS | P2 | L | 018 | DONE (experimental) |
 | 020 | One target kernel for the Rust runtimes, schema validation, source surfaces | P2 | L | 019 | DONE |
+| 021 | The native runtime, orchestrated: control protocol, drivers, plugins, stats | P2 | L | 020 | DONE |
 
 Status values: `TODO`, `IN PROGRESS`, `DONE`, `BLOCKED (<reason>)`, or
 `REJECTED (<reason>)`.

@@ -11,6 +11,7 @@ on:
   pull_request:
     paths:
       - crates/vignette-native/**
+      - crates/vignette-native-process/**
       - crates/vignette-target/**
       - packages/moq/native-plugin/**
       - packages/moq/relay/**
@@ -25,6 +26,7 @@ on:
       - changebyjames/native-runtime
     paths:
       - crates/vignette-native/**
+      - crates/vignette-native-process/**
       - crates/vignette-target/**
       - packages/moq/native-plugin/**
       - packages/moq/relay/**

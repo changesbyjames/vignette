@@ -16,7 +16,7 @@ examples/kitchen-sink/public/
 examples/soak/public/
 
 # Cargo
-target/
+/target/
 
 # Native binaries, built by scripts/native-packages.mjs
 npm/*/bin/

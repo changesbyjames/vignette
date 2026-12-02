@@ -26,10 +26,10 @@ implementation progress over full verification.
 ## Architecture boundaries
 
 Everything ships as one package, `packages/vignette` (npm `@strangecyan/vignette`), with subpath
-exports `.`, `./react`, `./dom`, `./obs`, `./obs/testing`, `./frame`, `./frame/mount`, `./bundle`,
-`./vite` and `./yoga.wasm`, and the `vignette` bin (`src/cli`, not an export: importing it runs the
-CLI). `vite` and `playwright` are optional peer dependencies: only `bundle`, `vite` and the `dev`,
-`build` and `preview` commands use them, and they import them lazily (`loadVite()`,
+exports `.`, `./react`, `./dom`, `./obs`, `./obs/testing`, `./native`, `./frame`, `./frame/mount`,
+`./bundle`, `./vite` and `./yoga.wasm`, and the `vignette` bin (`src/cli`, not an export: importing
+it runs the CLI). `vite` and `playwright` are optional peer dependencies: only `bundle`, `vite` and
+the `dev`, `build` and `preview` commands use them, and they import them lazily (`loadVite()`,
 `import("playwright")`), so `@strangecyan/vignette` and `@strangecyan/vignette/obs` load without
 either. Environment separation is enforced per directory of `packages/vignette/src/` by
 `no-restricted-imports` rules in `oxlint.config.ts`, not by package boundaries:
@@ -41,8 +41,9 @@ either. Environment separation is enforced per directory of `packages/vignette/s
   each other. They may not import `node:*` or Node built-ins, `react-dom`, `obs-websocket-js`,
   `playwright`, `vite`, `@tanstack/react-query`, or anything under `obs`, `dom`, `react`, `frame`,
   `bundle`, `vite` or `cli`.
-- `obs` (the OBS target) may not import `dom` or `react`.
-- `dom` and `react` (browser targets) may not import `obs` or Node built-ins.
+- `obs` (the OBS target) may not import `dom` or `react`; `native` (the native target) may not
+  import `obs`, `dom` or `react`.
+- `dom` and `react` (browser targets) may not import `obs`, `native` or Node built-ins.
 - `web-media` (the Web Audio mixer and picture delay line both browser targets share) may not import
   any target, client or tooling directory, or Node built-ins.
 - `frame`, `bundle`, `vite` and `cli` sit on top and may import the directories they need.
@@ -82,11 +83,16 @@ assets, runs one task per source, and renders through a `Medium`. `vignette-obs`
 `crates/vignette-native` (plan 019) is an experimental runtime that replaces OBS itself: wgpu
 compositing, CEF for pages, FFmpeg for decoding and encoding, publishing to RTSP. It and
 `packages/moq/native-plugin` are not default workspace members (they need FFmpeg's libraries, Ninja,
-and download CEF): build them with `-p`. `pnpm dist:native` (`scripts/native-dist.mjs`) builds a
-platform's self-contained archive from pinned inputs (`crates/vignette-native/packaging/`);
-`.github/workflows/native.yml` builds all five. Its tests need a GPU; `scripts/native-bench.mjs`
-measures scaling and `crates/vignette-target/fuzz` holds cargo-fuzz targets for the stream
-(nightly). `packages/moq/relay` is the MoQ relay both `moq` plugins share.
+and download CEF): build them with `-p`. Programs drive it over its control protocol
+(`vignette-native - --control`, plan 021): `@strangecyan/vignette/native`'s `nativeTarget` and
+`crates/vignette-native-process` (`NativeProcess`, a light default member, which also holds the
+protocol types and the plugin side of its process plugins, `--source`). Both supervise the runtime
+and replay the show into a new one; the encoding and outputs (streams, recordings) change while it
+runs. `pnpm dist:native` (`scripts/native-dist.mjs`) builds a platform's self-contained archive from
+pinned inputs (`crates/vignette-native/packaging/`); `.github/workflows/native.yml` builds all five.
+Its tests need a GPU; `scripts/native-bench.mjs` measures scaling and `crates/vignette-target/fuzz`
+holds cargo-fuzz targets for the stream (nightly). `packages/moq/relay` is the MoQ relay both `moq`
+plugins share.
 
 `packages/moq` (`@strangecyan/vignette-moq`) and `examples/*` use only `@strangecyan/vignette`'s
 public entries, like any other consumer. So does `packages/obs-conformance` (private), the black-box
