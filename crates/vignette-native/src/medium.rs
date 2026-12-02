@@ -40,7 +40,7 @@ pub(crate) struct Config {
 }
 
 /// One source's outputs, kept while the show has the source.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 struct Outputs {
     video: VideoOutput,
     audio: AudioOutput,
@@ -71,7 +71,13 @@ impl NativeMedium {
     }
 
     fn outputs(&self, id: &str) -> Outputs {
-        self.outputs.lock().expect("outputs").entry(id.to_owned()).or_default().clone()
+        let gpu = &self.config.gpu;
+        self.outputs
+            .lock()
+            .expect("outputs")
+            .entry(id.to_owned())
+            .or_insert_with(|| Outputs { video: VideoOutput::new(gpu.clone()), audio: AudioOutput::default() })
+            .clone()
     }
 
     fn stop_pipeline(&self) {

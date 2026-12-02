@@ -3,6 +3,8 @@
 /// A wgpu device and its queue. Cloning shares them.
 #[derive(Debug, Clone)]
 pub struct Gpu {
+    /// The thread that uploads sources' frames ([`crate::VideoOutput::present`]).
+    pub(crate) uploader: crate::video::Uploader,
     /// The instance the device was opened from, for surfaces such as the preview's.
     pub instance: wgpu::Instance,
     /// The adapter the device was opened on.
@@ -58,6 +60,6 @@ impl Gpu {
                 tracing::error!("GPU error ({} so far): {error}", count + 1);
             }
         }));
-        Ok(Self { instance, adapter, device, queue })
+        Ok(Self { uploader: crate::video::Uploader::start(), instance, adapter, device, queue })
     }
 }

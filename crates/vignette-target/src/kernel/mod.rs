@@ -321,14 +321,19 @@ impl<M: Medium> State<M> {
         self.next_token
     }
 
+    /// Handles every command waiting, then steps and publishes once: with thousands of sources
+    /// reporting, building the status per command would cost the square of their number.
     async fn run(mut self, mut commands: mpsc::UnboundedReceiver<Command<M::Presentation>>) {
-        while let Some(command) = commands.recv().await {
-            if let Command::Dispose(done) = command {
-                self.dispose().await;
-                let _ = done.send(());
-                return;
+        while let Some(first) = commands.recv().await {
+            let mut next = Some(first);
+            while let Some(command) = next.take().or_else(|| commands.try_recv().ok()) {
+                if let Command::Dispose(done) = command {
+                    self.dispose().await;
+                    let _ = done.send(());
+                    return;
+                }
+                self.handle(command);
             }
-            self.handle(command);
             self.step();
             self.publish();
         }

@@ -626,6 +626,7 @@ const suites = {
     `video1080 x${count}`,
     { kind: "video1080", count, ...p1080 },
   ]),
+  video24x60: [24, 24, 24].map((count) => [`video1080 x${count} @60`, { kind: "video1080", count, width: 1920, height: 1080, fps: 60 }]),
   video60: [1, 4, 8, 12, 16, 24].map((count) => [
     `video1080 x${count} @60`,
     { kind: "video1080", count, width: 1920, height: 1080, fps: 60 },

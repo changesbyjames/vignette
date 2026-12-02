@@ -63,8 +63,13 @@ impl<M: Medium> SourceTask<M> {
             let Some(command) = queue.pop_front() else { continue };
             match command {
                 SourceCommand::Want { source, revision } => {
-                    // A later source supersedes this one; events between keep their place.
-                    if queue.iter().any(|command| matches!(command, SourceCommand::Want { .. })) {
+                    // A later source supersedes this one, unless events come between: they are for
+                    // this one, so it is applied first.
+                    let superseded = queue
+                        .iter()
+                        .find(|command| matches!(command, SourceCommand::Want { .. } | SourceCommand::Event(_)))
+                        .is_some_and(|command| matches!(command, SourceCommand::Want { .. }));
+                    if superseded {
                         continue;
                     }
                     let outcome = self.want(source).await;

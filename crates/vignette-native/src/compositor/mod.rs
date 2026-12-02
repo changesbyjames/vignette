@@ -9,7 +9,7 @@ use vignette_target::stream::{Item, Rect, Size};
 
 use crate::gpu::Gpu;
 use crate::state::RenderState;
-use crate::video::{PixelFormat, VideoFrame, VideoSlot, YuvFrame, YuvMatrix};
+use crate::video::{Surface, VideoSlot};
 
 /// One composited frame as NV12: a full-size luma plane and a half-size interleaved chroma plane,
 /// both tightly packed.
@@ -40,37 +40,10 @@ struct Cached {
 }
 
 struct Bound {
-    /// The textures the compositor owns, for frames in memory; reused while the size and format hold.
-    owned: Option<Owned>,
     bind_group: wgpu::BindGroup,
     premultiplied: bool,
     /// Drawn through the Y′CbCr pipeline.
     yuv: bool,
-}
-
-enum Owned {
-    Rgba(wgpu::Texture, u32, u32, wgpu::TextureFormat),
-    /// The three planes, the frame's size, and the conversion's uniform buffer.
-    Yuv([wgpu::Texture; 3], u32, u32, wgpu::Buffer),
-}
-
-/// The rows of the matrix taking (Y′, Cb, Cr, 1), as sampled from 8-bit planes, to R′G′B′.
-fn conversion(matrix: YuvMatrix, full_range: bool) -> [[f32; 4]; 3] {
-    let (kr, kb) = match matrix {
-        YuvMatrix::Bt709 => (0.2126f32, 0.0722f32),
-        YuvMatrix::Bt601 => (0.299, 0.114),
-    };
-    let kg = 1.0 - kr - kb;
-    // Y′ = sy (Y - oy); Cb′ = sc (Cb - oc), likewise Cr′.
-    let (sy, oy, sc) = if full_range { (1.0, 0.0, 1.0) } else { (255.0 / 219.0, 16.0 / 255.0, 255.0 / 224.0) };
-    let oc = 128.0 / 255.0;
-    let (rv, bu) = (2.0 * (1.0 - kr), 2.0 * (1.0 - kb));
-    let (gu, gv) = (2.0 * kb * (1.0 - kb) / kg, 2.0 * kr * (1.0 - kr) / kg);
-    [
-        [sy, 0.0, rv * sc, -sy * oy - rv * sc * oc],
-        [sy, -gu * sc, -gv * sc, -sy * oy + (gu + gv) * sc * oc],
-        [sy, bu * sc, 0.0, -sy * oy - bu * sc * oc],
-    ]
 }
 
 pub(crate) struct Compositor {
@@ -509,170 +482,44 @@ impl Compositor {
         Nv12Frame { y, uv }
     }
 
-    /// Uploads or binds each item's newest frame, and forgets sources no item shows.
+    /// Binds each item's newest surface (its source uploaded it), and forgets sources no item
+    /// shows.
     fn refresh_textures(&mut self, state: &RenderState) {
         let mut live = Vec::with_capacity(state.items.len());
         for render_item in &state.items {
             let key = Arc::as_ptr(&render_item.video) as usize;
             live.push(key);
             let seen = self.cache.get(&key).map_or(0, |cached| cached.generation);
-            let Some((generation, frame)) = render_item.video.newer_than(seen) else { continue };
-            let previous = self.cache.remove(&key).and_then(|cached| cached.bound);
-            let bound = frame.and_then(|frame| self.bind(&frame, previous));
+            let Some((generation, surface)) = render_item.video.newer_than(seen) else { continue };
+            let bound = surface.map(|surface| self.bind(&surface));
             self.cache.insert(key, Cached { _slot: Arc::clone(&render_item.video), generation, bound });
         }
         self.cache.retain(|key, _| live.contains(key));
     }
 
-    fn bind(&self, frame: &VideoFrame, previous: Option<Bound>) -> Option<Bound> {
-        let device = &self.gpu.device;
-        match frame {
-            VideoFrame::Texture { texture, premultiplied } => {
+    fn bind(&self, surface: &Surface) -> Bound {
+        match surface {
+            Surface::Rgba { texture, premultiplied } => {
                 let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-                Some(Bound {
-                    owned: None,
-                    bind_group: self.texture_bind_group(&view),
-                    premultiplied: *premultiplied,
-                    yuv: false,
-                })
+                Bound { bind_group: self.texture_bind_group(&view), premultiplied: *premultiplied, yuv: false }
             }
-            VideoFrame::Yuv(yuv) => self.bind_yuv(yuv, previous),
-            VideoFrame::Cpu(cpu) => {
-                if cpu.width == 0 || cpu.height == 0 || (cpu.stride as usize) * (cpu.height as usize) > cpu.data.len() {
-                    return None;
-                }
-                let largest = device.limits().max_texture_dimension_2d;
-                if cpu.width > largest || cpu.height > largest {
-                    tracing::warn!(
-                        "a {}x{} frame is larger than the GPU's largest texture ({largest}); not drawn",
-                        cpu.width,
-                        cpu.height
-                    );
-                    return None;
-                }
-                let format = match cpu.format {
-                    PixelFormat::Rgba8 => wgpu::TextureFormat::Rgba8Unorm,
-                    PixelFormat::Bgra8 => wgpu::TextureFormat::Bgra8Unorm,
-                };
-                let reusable = previous.and_then(|bound| bound.owned).and_then(|owned| match owned {
-                    Owned::Rgba(texture, width, height, owned_format)
-                        if width == cpu.width && height == cpu.height && owned_format == format =>
-                    {
-                        Some(texture)
-                    }
-                    _ => None,
+            Surface::Yuv { planes, conversion } => {
+                let views: Vec<wgpu::TextureView> =
+                    planes.iter().map(|plane| plane.create_view(&wgpu::TextureViewDescriptor::default())).collect();
+                let bind_group = self.gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("source planes"),
+                    layout: &self.yuv_layout,
+                    entries: &[
+                        wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                        wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&views[0]) },
+                        wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&views[1]) },
+                        wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(&views[2]) },
+                        wgpu::BindGroupEntry { binding: 5, resource: conversion.as_entire_binding() },
+                    ],
                 });
-                let texture = match reusable {
-                    Some(texture) => texture,
-                    None => device.create_texture(&wgpu::TextureDescriptor {
-                        label: Some("source frame"),
-                        size: wgpu::Extent3d { width: cpu.width, height: cpu.height, depth_or_array_layers: 1 },
-                        mip_level_count: 1,
-                        sample_count: 1,
-                        dimension: wgpu::TextureDimension::D2,
-                        format,
-                        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-                        view_formats: &[],
-                    }),
-                };
-                self.gpu.queue.write_texture(
-                    wgpu::TexelCopyTextureInfo {
-                        texture: &texture,
-                        mip_level: 0,
-                        origin: wgpu::Origin3d::ZERO,
-                        aspect: wgpu::TextureAspect::All,
-                    },
-                    &cpu.data,
-                    wgpu::TexelCopyBufferLayout {
-                        offset: 0,
-                        bytes_per_row: Some(cpu.stride),
-                        rows_per_image: Some(cpu.height),
-                    },
-                    wgpu::Extent3d { width: cpu.width, height: cpu.height, depth_or_array_layers: 1 },
-                );
-                let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-                let bind_group = self.texture_bind_group(&view);
-                Some(Bound {
-                    owned: Some(Owned::Rgba(texture, cpu.width, cpu.height, format)),
-                    bind_group,
-                    premultiplied: cpu.premultiplied,
-                    yuv: false,
-                })
+                Bound { bind_group, premultiplied: true, yuv: true }
             }
         }
-    }
-
-    /// Uploads a Y′CbCr frame's planes, into the textures of the source's last frame when the size
-    /// holds, and binds them with the frame's conversion.
-    fn bind_yuv(&self, frame: &YuvFrame, previous: Option<Bound>) -> Option<Bound> {
-        let device = &self.gpu.device;
-        let largest = device.limits().max_texture_dimension_2d;
-        if !frame.is_complete() || frame.width > largest || frame.height > largest {
-            return None;
-        }
-        let sizes = frame.plane_sizes();
-        let reusable = previous.and_then(|bound| bound.owned).and_then(|owned| match owned {
-            Owned::Yuv(planes, width, height, buffer) if width == frame.width && height == frame.height => {
-                Some((planes, buffer))
-            }
-            _ => None,
-        });
-        let (planes, buffer) = reusable.unwrap_or_else(|| {
-            let plane = |(width, height): (u32, u32)| {
-                device.create_texture(&wgpu::TextureDescriptor {
-                    label: Some("source plane"),
-                    size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
-                    mip_level_count: 1,
-                    sample_count: 1,
-                    dimension: wgpu::TextureDimension::D2,
-                    format: wgpu::TextureFormat::R8Unorm,
-                    usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-                    view_formats: &[],
-                })
-            };
-            let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("source conversion"),
-                size: std::mem::size_of::<[[f32; 4]; 3]>() as u64,
-                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            });
-            ([plane(sizes[0]), plane(sizes[1]), plane(sizes[2])], buffer)
-        });
-        for ((texture, (width, height)), (data, stride)) in
-            planes.iter().zip(sizes).zip(frame.planes.iter().zip(frame.strides))
-        {
-            self.gpu.queue.write_texture(
-                wgpu::TexelCopyTextureInfo {
-                    texture,
-                    mip_level: 0,
-                    origin: wgpu::Origin3d::ZERO,
-                    aspect: wgpu::TextureAspect::All,
-                },
-                data,
-                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(stride), rows_per_image: Some(height) },
-                wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
-            );
-        }
-        self.gpu.queue.write_buffer(&buffer, 0, bytemuck::cast_slice(&conversion(frame.matrix, frame.full_range)));
-        let views: Vec<wgpu::TextureView> =
-            planes.iter().map(|plane| plane.create_view(&wgpu::TextureViewDescriptor::default())).collect();
-        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("source planes"),
-            layout: &self.yuv_layout,
-            entries: &[
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&views[0]) },
-                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&views[1]) },
-                wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(&views[2]) },
-                wgpu::BindGroupEntry { binding: 5, resource: buffer.as_entire_binding() },
-            ],
-        });
-        Some(Bound {
-            owned: Some(Owned::Yuv(planes, frame.width, frame.height, buffer)),
-            bind_group,
-            premultiplied: true,
-            yuv: true,
-        })
     }
 
     fn texture_bind_group(&self, view: &wgpu::TextureView) -> wgpu::BindGroup {
@@ -765,7 +612,7 @@ mod tests {
 
     use super::*;
     use crate::state::RenderItem;
-    use crate::video::{CpuFrame, VideoOutput, YuvFrame, YuvMatrix};
+    use crate::video::{CpuFrame, VideoFrame, VideoOutput, YuvFrame, YuvMatrix};
 
     fn rect() -> impl Strategy<Value = serde_json::Value> {
         (-500.0f64..2500.0, -500.0f64..1500.0, 0.0f64..2500.0, 0.0f64..1500.0)
@@ -850,14 +697,29 @@ mod tests {
         }
     }
 
+    /// One device for every test: sources upload on the device the compositor draws with.
     fn gpu() -> Gpu {
-        Gpu::new().expect("a GPU for compositor tests")
+        static GPU: std::sync::OnceLock<Gpu> = std::sync::OnceLock::new();
+        GPU.get_or_init(|| Gpu::new().expect("a GPU for compositor tests")).clone()
+    }
+
+    /// Waits for the uploader to show what `output` presented (or a moment, for a frame it drops).
+    fn uploaded(output: &VideoOutput) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while output.slot.newer_than(0).is_none_or(|(_, surface)| surface.is_none())
+            && std::time::Instant::now() < deadline
+        {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
     }
 
     /// A render state of one item showing `frame` at `destination` (also its frame), unrotated.
     fn one_item(frame: CpuFrame, destination: [f64; 4]) -> (RenderState, VideoOutput) {
-        let output = VideoOutput::default();
+        let output = VideoOutput::new(gpu());
         output.present(VideoFrame::Cpu(frame.clone()));
+        if frame.width <= gpu().device.limits().max_texture_dimension_2d {
+            uploaded(&output);
+        }
         let rect =
             json!({ "x": destination[0], "y": destination[1], "width": destination[2], "height": destination[3] });
         let item: Item =
@@ -939,8 +801,9 @@ mod tests {
                 matrix,
                 full_range,
             };
-            let output = VideoOutput::default();
+            let output = VideoOutput::new(gpu());
             output.present(VideoFrame::Yuv(frame));
+            uploaded(&output);
             let rect = json!({ "x": 0, "y": 0, "width": 64, "height": 64 });
             let item: Item = serde_json::from_value(item_json(rect.clone(), rect, None, [0.0; 4], 1.0, 0.0)).expect("an item");
             let state = RenderState {
