@@ -1,6 +1,6 @@
 # Plan 017 — The OBS runtime in Rust, as a library crate
 
-Status: TODO
+Status: IN PROGRESS (steps 1–8 done, see docs/devlog/2026-12-01-rust-obs-runtime.md; step 9, the switch-over, awaits the operator's decision)
 
 ## Objective
 

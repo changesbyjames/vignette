@@ -31,7 +31,7 @@ workspace and verification commands.
 | 011 | Make DOMRuntime an external store and add useCompositor | P1 | M | 009 | DONE |
 | 012 | Add a portable MoQ source | P1 | M | 009, 011 | DONE |
 | 013 | Recompose the host surface into a pull-based kernel | P1 | L | 009, 010, 012 | DONE |
-| 017 | Reimplement the OBS runtime in Rust as a library crate | P1 | L | 016, OBS conformance harness | TODO |
+| 017 | Reimplement the OBS runtime in Rust as a library crate | P1 | L | 016, OBS conformance harness | IN PROGRESS (switch-over pending) |
 
 Status values: `TODO`, `IN PROGRESS`, `DONE`, `BLOCKED (<reason>)`, or
 `REJECTED (<reason>)`.
