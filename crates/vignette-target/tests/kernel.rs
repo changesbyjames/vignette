@@ -61,7 +61,7 @@ impl Medium for FakeMedium {
     type Handle = FakeHandle;
     type Presentation = u64;
 
-    fn setup(&self, _setup: &SetupMessage) {}
+    fn setup(&self, _setup: &SetupMessage, _replay: bool) {}
 
     fn create(&self, source: Source) -> BoxFuture<'static, Result<FakeHandle, String>> {
         let log = Arc::clone(&self.log);

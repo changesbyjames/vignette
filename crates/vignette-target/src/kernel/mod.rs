@@ -60,8 +60,10 @@ pub trait Medium: Send + Sync + 'static {
     /// source's outputs itself).
     type Presentation: Clone + Send + Sync + 'static;
 
-    /// A new show's setup (not a replay of the current one), before its assets are staged.
-    fn setup(&self, setup: &SetupMessage);
+    /// A setup: a new show's (`replay` false), before its assets are staged, or the current one
+    /// again (`replay` true), as a reconnecting stream sends it, which may follow an outage of the
+    /// show's server.
+    fn setup(&self, setup: &SetupMessage, replay: bool);
 
     /// Whether to apply `snapshot` at all: an error fails the revision before any source is
     /// touched.
@@ -134,6 +136,10 @@ enum Command<P> {
         revision: i64,
         outcome: Result<P, String>,
     },
+    /// A removed source's task disposed its handle.
+    Disposed {
+        task: u64,
+    },
     Rendered {
         token: u64,
         revision: i64,
@@ -143,11 +149,24 @@ enum Command<P> {
     Dispose(oneshot::Sender<()>),
 }
 
-/// The running kernel. Dropping it leaves it running; [`dispose`](Self::dispose) shuts it down.
+/// The running kernel. Cloning shares it; dropping every clone leaves it running, and
+/// [`dispose`](Self::dispose) shuts it down.
 pub struct Kernel<M: Medium> {
     commands: mpsc::UnboundedSender<Command<M::Presentation>>,
     status: watch::Receiver<TargetStatus>,
-    follows: std::sync::atomic::AtomicU64,
+    follows: Arc<std::sync::atomic::AtomicU64>,
+}
+
+impl<M: Medium> Clone for Kernel<M> {
+    fn clone(&self) -> Self {
+        Self { commands: self.commands.clone(), status: self.status.clone(), follows: Arc::clone(&self.follows) }
+    }
+}
+
+impl<M: Medium> std::fmt::Debug for Kernel<M> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("Kernel").field("status", &*self.status.borrow()).finish_non_exhaustive()
+    }
 }
 
 impl<M: Medium> Kernel<M> {
@@ -168,7 +187,7 @@ impl<M: Medium> Kernel<M> {
         }
         let state = State::new(medium, options, commands.clone(), status);
         tokio::spawn(state.run(receiver));
-        Self { commands, status: status_receiver, follows: std::sync::atomic::AtomicU64::new(0) }
+        Self { commands, status: status_receiver, follows: Arc::new(std::sync::atomic::AtomicU64::new(0)) }
     }
 
     /// Follows `stream`, alongside any followed before, until [`unfollow`](Self::unfollow).
@@ -181,6 +200,11 @@ impl<M: Medium> Kernel<M> {
     /// Stops following a stream.
     pub fn unfollow(&self, id: u64) {
         let _ = self.commands.send(Command::Unfollow { id });
+    }
+
+    /// Applies one message, for hosts that read the stream themselves.
+    pub fn apply(&self, message: StreamMessage) {
+        let _ = self.commands.send(Command::Message(message));
     }
 
     /// The status, as it changes.
@@ -243,6 +267,9 @@ struct State<M: Medium> {
     snapshot: Option<Arc<Snapshot>>,
     sources: IndexMap<String, Entry<M::Presentation>>,
     tasks: Vec<tokio::task::JoinHandle<()>>,
+    /// Removed sources still disposing: a render waits for them, so a plugin's disposal reaches
+    /// the medium while what it rendered is still there.
+    disposing: HashSet<u64>,
     /// The render in flight, and whether the current snapshot needs another.
     rendering: Option<(u64, i64)>,
     render_wanted: bool,
@@ -277,6 +304,7 @@ impl<M: Medium> State<M> {
             snapshot: None,
             sources: IndexMap::new(),
             tasks: Vec::new(),
+            disposing: HashSet::new(),
             rendering: None,
             render_wanted: false,
             desired: None,
@@ -354,6 +382,9 @@ impl<M: Medium> State<M> {
                 }
             }
             Command::Reported { id, task, revision, outcome } => self.reported(&id, task, revision, outcome),
+            Command::Disposed { task } => {
+                self.disposing.remove(&task);
+            }
             Command::Rendered { token, revision, result } => self.rendered(token, revision, result),
             Command::Connection(connection) => self.connection = connection,
             Command::Dispose(_) => {}
@@ -424,6 +455,7 @@ impl<M: Medium> State<M> {
             self.desired = None;
             self.settled = None;
             self.failed = None;
+            self.medium.setup(&setup, true);
             return;
         }
         // A new show, or the same one after a failure: start over.
@@ -442,7 +474,7 @@ impl<M: Medium> State<M> {
         self.failed = None;
         self.error = None;
         self.assets = None;
-        self.medium.setup(&setup);
+        self.medium.setup(&setup, false);
         let entries = setup.assets.entries.clone();
         let base = setup.serve.assets.clone();
         self.setup = Some(setup);
@@ -575,11 +607,16 @@ impl<M: Medium> State<M> {
         let id = source.id.clone();
         let cancel = self.cancel.child_token();
         self.tasks.retain(|handle| !handle.is_finished());
-        self.tasks.push(tokio::spawn(SourceTask::new(medium, id.clone(), receiver, cancel.clone()).run(
-            move |revision, outcome| {
-                let _ = commands.send(Command::Reported { id: id.clone(), task, revision, outcome });
-            },
-        )));
+        let disposed = self.commands.clone();
+        let task_cancel = cancel.clone();
+        self.tasks.push(tokio::spawn(async move {
+            SourceTask::new(medium, id.clone(), receiver, task_cancel)
+                .run(move |revision, outcome| {
+                    let _ = commands.send(Command::Reported { id: id.clone(), task, revision, outcome });
+                })
+                .await;
+            let _ = disposed.send(Command::Disposed { task });
+        }));
         self.sources.insert(
             source.id.clone(),
             Entry {
@@ -602,6 +639,7 @@ impl<M: Medium> State<M> {
         if let Some(entry) = self.sources.shift_remove(id) {
             let _ = entry.mailbox.send(SourceCommand::Dispose);
             entry.cancel.cancel();
+            self.disposing.insert(entry.task);
             self.medium.forget(id);
             self.render_wanted = true;
         }
@@ -652,8 +690,8 @@ impl<M: Medium> State<M> {
             return;
         }
         let Some(snapshot) = self.snapshot.clone() else { return };
-        // Updates to live sources first; creates do not hold a render up.
-        if self.sources.values().any(|entry| entry.awaiting.is_some()) {
+        // Disposals and updates to live sources first; creates do not hold a render up.
+        if !self.disposing.is_empty() || self.sources.values().any(|entry| entry.awaiting.is_some()) {
             return;
         }
         self.render_wanted = false;

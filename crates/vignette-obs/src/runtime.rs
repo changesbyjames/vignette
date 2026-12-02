@@ -2,14 +2,14 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use tokio::sync::{mpsc, oneshot, watch};
+use tokio::sync::watch;
+use vignette_target::kernel::{Kernel, KernelOptions};
 
-use crate::assets::AssetFetcher;
+use crate::assets::{AssetFetcher, AssetStore};
 use crate::clock::{Clock, SystemClock};
-use crate::engine::{Command, Engine, EngineConfig};
+use crate::medium::{ObsConfig, ObsMedium};
 use crate::plugin::ObsSourcePlugin;
 use crate::status::{Phase, TargetStatus};
 use crate::stream::{MessageStream, StreamMessage};
@@ -150,24 +150,21 @@ impl ObsRuntimeBuilder {
             plugins.extend(crate::sources::builtins());
         }
         plugins.extend(self.plugins);
-        let (commands, receiver) = mpsc::unbounded_channel();
-        let (status, status_receiver) = watch::channel(TargetStatus::default());
-        let engine = Engine::new(
-            EngineConfig {
-                url: self.url,
-                password: self.password,
-                dir: self.dir.unwrap_or_else(crate::directory::default_directory),
-                plugins,
-                retry: self.retry,
-                check_plugins: true,
-                fetch: self.fetch,
-                clock: self.clock,
-            },
-            commands.clone(),
-            status,
-        );
-        handle.spawn(engine.run(receiver));
-        Ok(ObsRuntime { commands, status: status_receiver, follows: Arc::new(AtomicU64::new(0)) })
+        let dir = self.dir.unwrap_or_else(crate::directory::default_directory);
+        let assets = Arc::new(AssetStore::new(dir.join("assets")));
+        let _guard = handle.enter();
+        let medium = ObsMedium::start(ObsConfig {
+            url: self.url,
+            password: self.password,
+            dir,
+            plugins,
+            retry: self.retry,
+            clock: self.clock,
+            assets: Arc::clone(&assets),
+        });
+        let kinds = Some(medium.kinds());
+        let kernel = Kernel::start(Arc::new(medium), KernelOptions { assets, fetch: self.fetch, kinds });
+        Ok(ObsRuntime { kernel })
     }
 }
 
@@ -177,16 +174,14 @@ impl ObsRuntimeBuilder {
 /// a stream for another show.
 #[derive(Debug, Clone)]
 pub struct ObsRuntime {
-    commands: mpsc::UnboundedSender<Command>,
-    status: watch::Receiver<TargetStatus>,
-    follows: Arc<AtomicU64>,
+    kernel: Kernel<ObsMedium>,
 }
 
 /// Stops following a stream when dropped or [`Following::stop`]ped.
 #[derive(Debug)]
 pub struct Following {
     id: u64,
-    commands: mpsc::UnboundedSender<Command>,
+    kernel: Kernel<ObsMedium>,
 }
 
 impl Following {
@@ -196,7 +191,7 @@ impl Following {
 
 impl Drop for Following {
     fn drop(&mut self) {
-        let _ = self.commands.send(Command::Unfollow { id: self.id });
+        self.kernel.unfollow(self.id);
     }
 }
 
@@ -208,29 +203,27 @@ impl ObsRuntime {
 
     /// Follows a stream, such as [`crate::stream::connect`]'s, until the returned guard drops.
     pub fn follow(&self, stream: MessageStream) -> Following {
-        let id = self.follows.fetch_add(1, Ordering::Relaxed);
-        let _ = self.commands.send(Command::Follow { id, stream });
-        Following { id, commands: self.commands.clone() }
+        Following { id: self.kernel.follow(stream), kernel: self.kernel.clone() }
     }
 
     /// Applies one message, for hosts that read the stream themselves.
     pub fn apply(&self, message: StreamMessage) {
-        let _ = self.commands.send(Command::Message(message));
+        self.kernel.apply(message);
     }
 
     /// The current status.
     pub fn status(&self) -> TargetStatus {
-        self.status.borrow().clone()
+        self.kernel.status().borrow().clone()
     }
 
     /// Watches the status; it changes only when something observable changes.
     pub fn watch_status(&self) -> watch::Receiver<TargetStatus> {
-        self.status.clone()
+        self.kernel.status()
     }
 
     /// Resolves once `revision` is settled; fails when it fails or the runtime is disposed.
     pub async fn settled(&self, revision: i64) -> Result<(), SettleError> {
-        let mut status = self.status.clone();
+        let mut status = self.kernel.status();
         let result = status
             .wait_for(|status| {
                 status.revision.settled.is_some_and(|settled| settled >= revision)
@@ -247,9 +240,6 @@ impl ObsRuntime {
 
     /// Shuts down: disposes every handle while OBS is still connected, then disconnects.
     pub async fn shutdown(&self) {
-        let (reply, done) = oneshot::channel();
-        if self.commands.send(Command::Dispose { reply }).is_ok() {
-            let _ = done.await;
-        }
+        self.kernel.dispose().await;
     }
 }

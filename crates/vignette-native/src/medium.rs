@@ -122,7 +122,10 @@ impl Medium for NativeMedium {
     type Handle = NativeHandle;
     type Presentation = ();
 
-    fn setup(&self, setup: &SetupMessage) {
+    fn setup(&self, setup: &SetupMessage, replay: bool) {
+        if replay {
+            return;
+        }
         // The same canvas keeps the pipeline (and the output's connection); another starts over.
         let same_canvas =
             self.host.read().expect("host").as_ref().is_some_and(|host| {
