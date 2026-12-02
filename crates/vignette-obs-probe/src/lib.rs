@@ -12,7 +12,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::json;
 use vignette_obs::json::{JsonObject, js_number_string, number};
 use vignette_obs::stream::{ShowEvent, Source};
 use vignette_obs::{
@@ -131,7 +131,8 @@ impl ProbeState {
             "generation": self.generation,
             "updates": self.updates,
             "canvas": format!("{}x{}", js_number_string(canvas.width), js_number_string(canvas.height)),
-            "asset": self.asset.clone().map_or(Value::Null, Value::String),
+            // OBS cannot keep a null in settings (it reads back as {}), so no asset is "".
+            "asset": self.asset.clone().unwrap_or_default(),
             "portAssigned": self.port_assigned,
         });
         let mut settings = JsonObject::new();

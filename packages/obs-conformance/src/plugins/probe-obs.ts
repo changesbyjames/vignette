@@ -132,7 +132,8 @@ class ProbeState {
       generation: this.generation,
       updates: this.updates,
       canvas: `${String(width)}x${String(height)}`,
-      asset: this.asset ?? null,
+      // OBS cannot keep a null in settings (it reads back as {}), so no asset is "".
+      asset: this.asset ?? "",
       portAssigned: this.portAssigned,
     };
     if (!browser) {

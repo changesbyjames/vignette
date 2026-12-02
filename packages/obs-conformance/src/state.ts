@@ -109,16 +109,11 @@ export async function dumpObs(client: OBSWebSocket, context: DumpContext): Promi
     inputStates.push([input.inputName, await readInput(client, input, context)]);
   }
   return {
-    programScene: programName === undefined || programName === "" ? null : scopedName(programName),
+    programScene: programName === undefined || !inScope(programName) ? null : programName,
     scenes: Object.fromEntries(scenes),
     inputs: Object.fromEntries(inputStates),
     files: await hashFiles(inputStates, context),
   };
-}
-
-/** A program scene outside the scope is someone else's; its name is not compared. */
-function scopedName(name: string): string {
-  return inScope(name) ? name : "{unscoped}";
 }
 
 async function readScene(
@@ -281,8 +276,10 @@ function normalizeList(value: JsonList, context: DumpContext): Json[] {
 }
 
 function normalizeString(value: JsonString, context: DumpContext): string {
-  return value
+  const normalized = value
     .replaceAll(encodeURIComponent(context.origin), "{origin:encoded}")
     .replaceAll(context.origin, "{origin}")
     .replaceAll(context.dir, DIR_TOKEN);
+  // A path under the runtime's directory is compared with forward slashes, whatever the platform.
+  return normalized.startsWith(DIR_TOKEN) ? normalized.replaceAll("\\", "/") : normalized;
 }
