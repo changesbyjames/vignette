@@ -26,12 +26,12 @@ implementation progress over full verification.
 ## Architecture boundaries
 
 Everything ships as one package, `packages/vignette` (npm `@strangecyan/vignette`), with subpath
-exports `.`, `./react`, `./dom`, `./obs`, `./obs/testing`, `./frame`, `./frame/mount`, `./bundle`,
-`./vite` and `./yoga.wasm`, and the `vignette` bin (`src/cli`, not an export: importing it runs the
-CLI). `vite` and `playwright` are optional peer dependencies: only `bundle`, `vite` and the `dev`,
-`build` and `preview` commands use them, and they import them lazily (`loadVite()`,
-`import("playwright")`), so `@strangecyan/vignette` and `@strangecyan/vignette/obs` load without
-either. Environment separation is enforced per directory of `packages/vignette/src/` by
+exports `.`, `./react`, `./dom`, `./obs`, `./obs/testing`, `./obs/plugin-host`, `./frame`,
+`./frame/mount`, `./bundle`, `./vite` and `./yoga.wasm`, and the `vignette` bin (`src/cli`, not an
+export: importing it runs the CLI). `vite` and `playwright` are optional peer dependencies: only
+`bundle`, `vite` and the `dev`, `build` and `preview` commands use them, and they import them lazily
+(`loadVite()`, `import("playwright")`), so `@strangecyan/vignette` and `@strangecyan/vignette/obs`
+load without either. Environment separation is enforced per directory of `packages/vignette/src/` by
 `no-restricted-imports` rules in `oxlint.config.ts`, not by package boundaries:
 
 - `core` (data model, `defineSource`, built-in source definitions, layout compiler), `stream`
@@ -58,6 +58,15 @@ Targets consume immutable snapshots; they never inspect React fibers or host nod
 is a pure data transformation; transport and retries live outside it.
 `@strangecyan/vignette/obs/testing` (`FakeObs`, `ManualClock`) exists for tests; production code
 never imports it.
+
+The OBS runtime also exists in Rust (plan 017): `crates/vignette-obs` (the library),
+`crates/vignette-obs-cli` (the `vignette-obs` binary, `vignette obs`'s flags) and
+`crates/vignette-obs-probe` (the conformance probe as a linked-in Rust plugin). Its stream types are
+generated from the Zod schemas (`pnpm --filter @strangecyan/vignette schema`, then
+`cargo xtask codegen`) and its obs-websocket requests from `reference/obs-websocket/protocol.json`;
+never edit the generated files. `pnpm rust:check` runs fmt, clippy, tests and the freshness checks;
+`pnpm test:obs-conformance:rust` runs the harness against the binary. JavaScript plugins reach it
+through `@strangecyan/vignette/obs/plugin-host` (`src/cli/plugin-host.ts`).
 
 `packages/moq` (`@strangecyan/vignette-moq`) and `examples/*` use only `@strangecyan/vignette`'s
 public entries, like any other consumer. So does `packages/obs-conformance` (private), the black-box

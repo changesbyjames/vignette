@@ -4,18 +4,19 @@ use std::collections::HashMap;
 
 use indexmap::IndexMap;
 
-use serde::Serialize;
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::json::JsonObject;
 use crate::naming::parse_managed_name;
 
 /// An input's audio as OBS reports and takes it. `balance` runs from 0 (left) to 1 (right).
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ObsAudioState {
     /// Muted.
     pub muted: bool,
-    /// Volume in dB; minus infinity is silence.
+    /// Volume in dB; minus infinity is silence (JSON `null`).
+    #[serde(deserialize_with = "volume")]
     pub volume_db: f64,
     /// Balance, 0 (left) to 1 (right).
     pub balance: f64,
@@ -28,7 +29,7 @@ pub struct ObsAudioState {
 }
 
 /// A scene observed in OBS.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ObservedScene {
     /// Its name.
@@ -38,7 +39,7 @@ pub struct ObservedScene {
 }
 
 /// A filter observed on a managed input, managed or an operator's.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ObservedFilter {
     /// Its name.
@@ -53,7 +54,7 @@ pub struct ObservedFilter {
 
 /// A managed input observed in OBS. `audio` is absent for inputs without audio; `filters` when
 /// OBS did not list them.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ObservedInput {
     /// Its name.
@@ -71,7 +72,7 @@ pub struct ObservedInput {
 }
 
 /// A scene item observed in a managed scene.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ObservedSceneItem {
     /// The scene it is in.
@@ -91,7 +92,7 @@ pub struct ObservedSceneItem {
 }
 
 /// One authoritative read of OBS for one show.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ObservedState {
     /// The show it was read for.
@@ -101,6 +102,7 @@ pub struct ObservedState {
     /// Requests convergence needs that this OBS lacks; any blocks planning.
     pub missing_requests: Vec<String>,
     /// Whether scene item transforms take `cropToBounds` (obs-websocket 5.5.0 and later).
+    #[serde(default)]
     pub crop_to_bounds: bool,
     /// The current program scene, managed or not.
     pub program_scene_name: Option<String>,
@@ -110,6 +112,11 @@ pub struct ObservedState {
     pub inputs: Vec<ObservedInput>,
     /// The items of the show's managed scenes.
     pub scene_items: Vec<ObservedSceneItem>,
+}
+
+/// A volume in dB, where JSON `null` is minus infinity (silence).
+fn volume<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f64, D::Error> {
+    Ok(Option::<f64>::deserialize(deserializer)?.unwrap_or(f64::NEG_INFINITY))
 }
 
 /// One source placed more than once in one managed scene, which makes its items ambiguous.

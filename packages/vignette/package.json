@@ -45,6 +45,10 @@
       "types": "./dist/obs/testing.d.ts",
       "default": "./dist/obs/testing.js"
     },
+    "./obs/plugin-host": {
+      "types": "./dist/cli/plugin-host.d.ts",
+      "default": "./dist/cli/plugin-host.js"
+    },
     "./frame": {
       "types": "./dist/frame/index.d.ts",
       "default": "./dist/frame/index.js"
@@ -74,7 +78,8 @@
     "test": "vitest run --root ../.. packages/vignette",
     "publish:check": "pnpm publish --dry-run --no-git-checks",
     "vendor:yoga": "node scripts/vendor-yoga.mjs",
-    "schema": "node scripts/export-stream-schema.mjs"
+    "schema": "node scripts/export-stream-schema.mjs",
+    "planner-fixtures": "node scripts/planner-fixtures/record.mjs"
   },
   "dependencies": {
     "obs-websocket-js": "5.0.8",

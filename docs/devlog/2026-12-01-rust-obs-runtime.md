@@ -45,3 +45,56 @@ Running log of [plan 017](../../plans/017-rust-obs-runtime.md). Newest entries a
 **Result: all twelve non-plugin conformance cases pass against the Rust binary on its first run**
 (`basic`, `layout`, `scenes`, `shared-sources`, `source-lifecycle`, `media-audio`, `pages`,
 `restart`, `operator`, `outage`, `failures`, `old-obs`), with no change to any `expected.json`.
+
+## 3. Plugins: the process protocol, the JavaScript host and a Rust probe
+
+- **Process plugins** (`process_plugin.rs`): a plugin process speaks newline-delimited JSON-RPC 2.0
+  on stdio. The runtime calls `initialize`, `load`, `create`, `update`, `event` and `dispose`; the
+  process calls back `resolveAsset`, `sourceFile`, `request` and `port` for a handle's context, and
+  may notify `input` when a handle's input changes by itself. A handle without `update` answers
+  `{ recreate: true }`, and the runtime re-creates it, as the TypeScript runtime does.
+- **`@strangecyan/vignette/obs/plugin-host`** (`src/cli/plugin-host.ts`) serves any JavaScript
+  `ObsSourcePlugin` module over that protocol: `vignette-obs --source <module.js>` runs
+  `node <plugin-host> <module>`, with the host resolved from the working directory. Frame URLs are
+  computed in the host, since `context.frames` is synchronous. stdout carries the protocol, so the
+  host sends `console.log` to stderr.
+- **Plugins linked into a Rust build**: the CLI is now a library too, and
+  `vignette_obs_cli::main_with(plugins)` runs the same command line with extra plugins.
+  `crates/vignette-obs-probe` uses it to build `vignette-obs-probe`: the conformance probe ported to
+  Rust and linked in.
+
+**Result:** the `plugin` and `plugin-fallback` cases pass with the JavaScript probe through the
+plugin host and with the Rust probe linked in, against the same recorded `expected.json`, trace for
+trace (load and create counts, page hashes, dispose and event marks).
+
+## 4. The planner, differentially; the namespace, as a property
+
+- `pnpm --filter @strangecyan/vignette planner-fixtures` runs the OBS tests (planner, machine and
+  target) with the planner wrapped, and records every call's input and result:
+  `crates/vignette-obs/tests/fixtures/planner.json`, 130 distinct calls covering 16 operation kinds
+  and 7 refusals. `tests/planner.rs` replays them through the Rust planner: **every call gives the
+  same plan, operation for operation**. Tampering with one recorded key fails the test, as it
+  should.
+- `tests/namespace.rs` (proptest, 512 cases) plans the recorded snapshots against generated
+  observations mixing the show's resources with another show's and an operator's, including operator
+  items in managed scenes, and checks that no operation creates, changes or removes anything outside
+  `vignette/<show>`.
+
+## 5. Packaging
+
+- `vignette obs --runtime rust` runs the Rust binary with the same flags: `VIGNETTE_OBS_BINARY`, or
+  the platform's `@strangecyan/vignette-obs-<os>-<arch>` package. SIGTERM reaches the binary, which
+  disposes every source before disconnecting; the harness's `restart` case passes through the
+  launcher.
+- `scripts/pack-obs-runtime.mjs <triple> <binary>` writes a platform package (`os`/`cpu` set,
+  `bin/vignette-obs`). The packages are not `optionalDependencies` of `@strangecyan/vignette` yet:
+  they are unpublished, and listing them would break installs. That is a release follow-up, with a
+  CI matrix to build each target.
+- `cargo publish --dry-run -p vignette-obs` passes; the name is free on crates.io. The planner
+  fixtures are excluded from the crate. `vignette-obs-cli` can be published once `vignette-obs` is.
+
+## Consistency
+
+Three full runs each of every case against the TypeScript runtime, the Rust runtime (JavaScript
+probe through the plugin host), and the Rust-linked probe for the plugin cases: all conform, every
+run.

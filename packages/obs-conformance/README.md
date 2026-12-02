@@ -25,6 +25,11 @@ A runtime conforms to the harness when it:
 The reference runtime's template is
 `node vignette.js obs {stream} --obs-url {obs} --dir {dir} --status-json {sources}`.
 
+The Rust runtime (`crates/vignette-obs-cli`) takes the same flags: `pnpm test:obs-conformance:rust`
+at the root builds it and runs every case against it, with the JavaScript probe through the plugin
+host, then the plugin cases again against `vignette-obs-probe`, which has the Rust probe linked in
+(its template has no `{sources}`).
+
 ## Commands
 
 Build first (`pnpm build` at the root, or `pnpm --filter @vignette/obs-conformance build`), then,

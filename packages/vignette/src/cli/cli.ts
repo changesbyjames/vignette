@@ -2,6 +2,7 @@ import { runBuild } from "./build.js";
 import { runBundle } from "./bundle.js";
 import { runDev } from "./dev.js";
 import { runObs } from "./obs.js";
+import { runRustObs } from "./obs-rust.js";
 import { parseCommandLine, type DevCommand } from "./options.js";
 import { runPreview } from "./preview.js";
 
@@ -26,7 +27,8 @@ export async function runCli(argv: readonly string[], signal: AbortSignal): Prom
       await runBundle(command.show, command.out, command.transports);
       return;
     case "obs":
-      await runObs({ ...command, signal });
+      if (command.runtime === "rust") await runRustObs(command, signal);
+      else await runObs({ ...command, signal });
       return;
     case "preview":
       await runPreview(command);
