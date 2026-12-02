@@ -161,6 +161,7 @@ export type InputState = z.output<typeof InputStateSchema>;
  */
 export const ObsStateSchema = z
   .object({
+    /** The program scene when it is in scope; `null` when there is none or it is someone else's. */
     programScene: z.string().nullable(),
     scenes: z.record(z.string(), SceneStateSchema),
     inputs: z.record(z.string(), InputStateSchema),
