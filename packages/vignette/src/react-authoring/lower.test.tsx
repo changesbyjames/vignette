@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import { Suspense, use, type ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 
 import { AudioChannelSchema } from "../core/audio.js";
@@ -6,7 +6,7 @@ import { isGroupNode, type LayoutNode, type ShowTree } from "../core/show-tree.j
 import { Audio } from "../core/sources/audio.js";
 import { Browser } from "../core/sources/browser.js";
 import { Color } from "../core/sources/color.js";
-import { Layer, Scene, Show, Use } from "./elements.js";
+import { Layer, Pending, Scene, Show, Use } from "./elements.js";
 import type { HostContainer } from "./host-types.js";
 import { lowerShow, type LoweredShow } from "./lower.js";
 import { reconciler } from "./reconciler.js";
@@ -255,6 +255,59 @@ describe("lowerShow", () => {
     ).toMatchObject([{ code: "INVALID_SOURCE_ID", path: "show.source" }]);
   });
 });
+
+describe("lowerShow with <Pending>", () => {
+  it("hides a boundary's fallback with its content when a <Suspense> hides the boundary", () => {
+    const show = (suspend: boolean) => (
+      <Show id="weekly" canvas={{ width: 1280, height: 720 }}>
+        <Scene id="main">
+          <Layer id="row">
+            <Suspense fallback={null}>
+              <Pending fallback={<Color color="#ffffff" />}>
+                <Layer id="content">
+                  <Color color="#111111" />
+                </Layer>
+              </Pending>
+              {suspend ? <Suspends /> : null}
+            </Suspense>
+          </Layer>
+        </Scene>
+      </Show>
+    );
+    const container = createContainer();
+    renderInto(container, show(false));
+    renderInto(container, show(true));
+
+    const visibility = Object.fromEntries(
+      layers(lowerShow(container).tree).map((layer) => [layer.id, layer.layer.visible]),
+    );
+    expect(visibility).toMatchObject({ content: false, "row.pending.0.fallback": false });
+  });
+
+  it("reports a <Pending> directly inside another as nested", () => {
+    const { diagnostics } = lower(
+      <Show id="weekly" canvas={{ width: 1280, height: 720 }}>
+        <Scene id="main">
+          <Pending fallback={<Color color="#ffffff" />}>
+            <Pending fallback={<Color color="#000000" />}>
+              <Layer>
+                <Color color="#111111" />
+              </Layer>
+            </Pending>
+          </Pending>
+        </Scene>
+      </Show>,
+    );
+    expect(diagnostics).toMatchObject([{ code: "NESTED_PENDING" }]);
+  });
+});
+
+/** Suspends for good. */
+const never = new Promise<never>(() => undefined);
+function Suspends(): null {
+  use(never);
+  return null;
+}
 
 function createContainer(): HostContainer {
   return { children: [], commitRevision: 0, commitActive: false, onCommit: () => undefined };

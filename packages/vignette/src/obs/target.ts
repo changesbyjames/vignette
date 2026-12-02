@@ -430,6 +430,10 @@ const DRAWN_RECHECK_MS = 1000;
  * re-created handle may answer differently.
  */
 function withReadiness(inner: ObsHandle, sourceId: string, watchDrawn: WatchDrawn): ObsHandle {
+  // What OBS last said about drawing the input, told at once to the next watcher (OBS can only
+  // be asked asynchronously), so a source that has drawn does not read as loading meanwhile.
+  // Forgotten when the input changes.
+  let drawn: boolean | undefined = undefined;
   return {
     get input() {
       return inner.input;
@@ -437,13 +441,22 @@ function withReadiness(inner: ObsHandle, sourceId: string, watchDrawn: WatchDraw
     get readiness() {
       return inner.readiness;
     },
-    update: (source) => inner.update?.(source),
+    update: (source) => {
+      drawn = undefined;
+      return inner.update?.(source);
+    },
     dispose: () => inner.dispose?.(),
     event: (event) => inner.event?.(event),
     ready(report) {
+      // The plugin's own signal; else a `drawn` input polled, told the last answer first; else
+      // ready at once.
       if (inner.ready !== undefined) return inner.ready(report);
       if ((inner.readiness ?? defaultReadiness(inner)) === "drawn") {
-        return watchDrawn(sourceId, report);
+        if (drawn !== undefined) report(drawn);
+        return watchDrawn(sourceId, (next) => {
+          drawn = next;
+          report(next);
+        });
       }
       report(true);
       return () => undefined;
@@ -494,7 +507,11 @@ function pollDrawn(
     // Not drawn while OBS is away; else the size of the input's registry item, found once.
     const state = actor.getSnapshot();
     const { show } = state.context;
-    if (show === undefined || !state.matches({ connection: "connected" })) return false;
+    if (show === undefined || !state.matches({ connection: "connected" })) {
+      // A restarted OBS numbers its registry items afresh, so the cached ID may name another.
+      sceneItemId = undefined;
+      return false;
+    }
     const sceneName = registrySceneName(show);
     if (sceneItemId === undefined) {
       const sourceName = managedSourceName(show, sourceId);
@@ -554,6 +571,14 @@ function recreating(
   return {
     get input() {
       return current.input;
+    },
+    // Readiness is the current handle's, so `withReadiness` sees what the plugin declared.
+    get readiness() {
+      return current.readiness;
+    },
+    get ready() {
+      if (current.ready === undefined) return undefined;
+      return (report: (ready: boolean) => void) => current.ready?.(report) ?? (() => undefined);
     },
     async update(source: Source) {
       const previous = current;

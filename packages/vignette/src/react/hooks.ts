@@ -1,4 +1,4 @@
-import { use, useEffect, useRef, useSyncExternalStore } from "react";
+import { use, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 
 import type { Canvas, Snapshot, SnapshotScene } from "../core/snapshot.js";
 import type { SetupMessage } from "../stream/messages.js";
@@ -51,11 +51,12 @@ export function useFrameUrl(frame: string, sourceId: string, build?: string): st
 /**
  * Says from a source's view whether it has drawn, for a `<Pending>` boundary waiting on the
  * source: a video's first frame, a player's first picture. For plugins with
- * `readiness: "reported"`; unmounting the view takes the report back.
+ * `readiness: "reported"`; unmounting the view, or a `<Suspense>` hiding it, takes the report back.
  */
 export function useSourceReady(sourceId: string, ready: boolean): void {
   const { client } = useStreamContext();
-  useEffect(() => {
+  // A layout effect, because React destroys only those when a `<Suspense>` hides shown content.
+  useLayoutEffect(() => {
     client.readiness.set(sourceId, ready);
     return () => {
       client.readiness.set(sourceId, undefined);

@@ -214,6 +214,40 @@ describe("createTarget", () => {
     await target.dispose();
   });
 
+  it("draws a handle that arrives after a revision was refused into the last one it can render", async () => {
+    const renders: string[][] = [];
+    let resolveA: (handle: TargetHandle) => void = () => undefined;
+    const target = createTarget({
+      kind: "test",
+      sources: [
+        {
+          kind: "test",
+          create: () =>
+            new Promise<TargetHandle>((resolve) => {
+              resolveA = resolve;
+            }),
+        },
+      ],
+      update(_snapshot, handles) {
+        renders.push([...handles.keys()]);
+      },
+    });
+    target.apply(setup());
+    target.apply(update(1, [source("a")]));
+    await target.settled(1);
+    expect(renders.at(-1)).toEqual([]);
+
+    target.apply(update(2, [source("a"), { ...source("m"), kind: "moq" }]));
+    await expect(target.settled(2)).rejects.toThrow('missing source plugin for kind "moq"');
+
+    // `a` replaces its placeholder in revision 1, and revision 2 stays refused.
+    resolveA({});
+    await waitFor(() => renders.at(-1)?.includes("a") === true);
+    expect(target.status).toMatchObject({ phase: "error", sources: { a: "live" } });
+    expect(target.status.error?.message).toContain('missing source plugin for kind "moq"');
+    await target.dispose();
+  });
+
   it("routes events to the addressed handle, or to every handle and the target", async () => {
     const targetEvents: string[] = [];
     let handles: ReadonlyMap<string, RecordingHandle> = new Map();
@@ -496,6 +530,8 @@ function slotUpdate(
 /** A target whose cameras say when they have drawn. */
 function pendingHarness() {
   const reports = new Map<string, (ready: boolean) => void>();
+  /** Whether each camera has drawn, which a new watcher is told at once. */
+  const pictures = new Map<string, boolean>();
   const renders: string[][] = [];
   const disposed: string[] = [];
   const target = createTarget({
@@ -508,7 +544,7 @@ function pendingHarness() {
           ready: id.startsWith("camera")
             ? (report) => {
                 reports.set(id, report);
-                report(false);
+                report(pictures.get(id) === true);
                 return () => reports.delete(id);
               }
             : undefined,
@@ -525,11 +561,13 @@ function pendingHarness() {
   return {
     target,
     disposed,
+    renders,
     /** What the medium shows now. */
     shown: () => renders.at(-1),
     /** The medium drew a camera's first frame, or lost its picture. */
     draw: async (id: string, ready = true) => {
       await waitFor(() => reports.has(id));
+      pictures.set(id, ready);
       reports.get(id)?.(ready);
       await flush();
     },
@@ -601,6 +639,24 @@ describe("createTarget with <Pending> boundaries", () => {
     expect(shown()).toEqual(["bg:bg", "slot:camera-b", "(slot.fallback:badge)"]);
     await waitFor(() => disposed.includes("camera-a"));
     expect(target.status.sources["camera-a"]).toBeUndefined();
+    await target.dispose();
+  });
+
+  it("never shows the fallback over content that has already drawn when it is waited on again", async () => {
+    const { target, renders, draw } = pendingHarness();
+    target.apply(setup());
+    target.apply(slotUpdate(1, "camera-a"));
+    await draw("camera-a");
+    // Camera A is held while B loads, so nothing watches it; then the content is A again.
+    target.apply(slotUpdate(2, "camera-b"));
+    await target.settled(2);
+    await flush();
+    const before = renders.length;
+
+    target.apply(slotUpdate(3, "camera-a"));
+    await target.settled(3);
+    await flush();
+    expect(renders.slice(before)).toEqual([["bg:bg", "slot:camera-a", "(slot.fallback:badge)"]]);
     await target.dispose();
   });
 });

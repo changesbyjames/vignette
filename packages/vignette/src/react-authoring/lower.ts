@@ -201,6 +201,12 @@ function expand(
     const fallbacks = node.children.filter((child) => child.type === "fallback");
     for (const child of node.children) {
       if (child.type === "fallback") continue;
+      if (child.type === "pending") {
+        // Refused here, because `lowerEntries` would only call it misplaced.
+        const nested = `${parentId}.pending.${String(boundaries++)}`;
+        boundaryHold(child, nested, { ...scope, pending: "content" }, context);
+        continue;
+      }
       entries.push({ node: child, boundary: { key, part: "content", hold }, hidden: node.hidden });
     }
     for (const child of fallbacks) {
@@ -251,7 +257,8 @@ function lowerEntries(
     // inside a boundary the scope that refuses another; anything else visible is misplaced.
     const { node, boundary } = entry;
     if (node.type === "fallback") {
-      pushDefined(lowered, lowerFallback(node, boundary, scope, context));
+      const fallback = lowerFallback(node, boundary, scope, context);
+      if (fallback !== undefined) lowered.push(tagged(fallback, entry));
     } else if (node.type === "layer") {
       const inner = boundary === undefined ? scope : { ...scope, pending: boundary.part };
       const layer = lowerLayer(node, `${parentId}.${String(index)}`, inner, context);
@@ -264,7 +271,7 @@ function lowerEntries(
   return lowered;
 }
 
-/** A lowered child with its boundary, hidden when its `<Pending>` is. */
+/** A lowered child or fallback with its boundary, hidden when its `<Pending>` is. */
 function tagged(node: LayoutNode, { boundary, hidden }: Entry): LayoutNode {
   const layer = hidden ? { ...node.layer, visible: false } : node.layer;
   return { ...node, layer, boundary };
@@ -292,8 +299,7 @@ function lowerFallback(
 ): LayoutNode | undefined {
   if (boundary === undefined) return undefined;
   const base: LayerBase = { id: `${boundary.key}.fallback`, style: FILL_STYLE, layer: {} };
-  const lowered = lowerContents(node, base, { ...scope, pending: "fallback" }, context);
-  return lowered === undefined ? undefined : { ...lowered, boundary };
+  return lowerContents(node, base, { ...scope, pending: "fallback" }, context);
 }
 
 /** A layer with a source child places it; otherwise it groups its layer children. */

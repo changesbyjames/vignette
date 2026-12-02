@@ -913,6 +913,55 @@ describe("obsTarget", () => {
     await target.dispose();
   });
 
+  it("keeps a plugin's own readiness when its handle is re-created on change", async () => {
+    // A plugin without `update`, so the target re-creates its handle, that is never drawn.
+    const { target } = harness({
+      sources: [
+        {
+          kind: "still",
+          create: () => ({
+            input: { kind: "image_source", settings: {} },
+            ready(report) {
+              report(false);
+              return () => undefined;
+            },
+          }),
+        },
+      ],
+    });
+    const still: Source = {
+      id: "still",
+      kind: "still",
+      props: {},
+      size: { width: 10, height: 10 },
+    };
+    target.apply(setup("show"));
+    target.apply(
+      update(1, {
+        sources: [still, bg],
+        scenes: [
+          {
+            id: "main",
+            items: [item("slot.content", "still", 0)],
+            pending: [
+              {
+                id: "slot",
+                content: ["slot.content"],
+                at: 1,
+                fallback: [item("slot.fallback", "bg", 0)],
+                hold: "none",
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    await until(target, converged(1));
+    await until(target, (status) => "still" in status.ready);
+    expect(target.status.ready).toEqual({ still: false });
+    await target.dispose();
+  });
+
   it("restarts a video on a media:restart event", async () => {
     const video: Source = {
       id: "intro",

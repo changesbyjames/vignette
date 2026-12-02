@@ -4,6 +4,7 @@ import {
   enqueueActions,
   fromCallback,
   fromPromise,
+  not,
   raise,
   setup,
   stateIn,
@@ -52,7 +53,10 @@ export interface HandleEntry<Handle> {
 export interface KernelContext<Handle> {
   readonly input: KernelInput;
   readonly setup?: SetupMessage;
-  /** The latest snapshot of the stream, as the composer sent it. */
+  /**
+   * The latest snapshot of the stream the target can render, as the composer sent it. A later
+   * one using a kind with no plugin is refused on arrival and never replaces it.
+   */
   readonly raw?: Snapshot;
   /** What each `<Pending>` boundary of `raw` shows; see `presentPending`. */
   readonly boundaries: PendingState;
@@ -66,6 +70,11 @@ export interface KernelContext<Handle> {
   readonly ready: ReadonlyMap<string, boolean>;
   /** Watchers spawned so far, so each gets an ID of its own. */
   readonly spawned: number;
+  /**
+   * A presentation was held back until new watchers report, and must reach the medium once they
+   * have, even if no boundary then shows anything else.
+   */
+  readonly owed: boolean;
   /** The snapshot last handed to the medium: `raw` with its boundaries resolved. */
   readonly snapshot?: Snapshot;
   /** The latest presented snapshot not yet applied; later ones replace it. */
@@ -114,9 +123,15 @@ export interface ApplyOutput {
   readonly error?: Error;
 }
 
-/** Input of the `watchReady` actor: the handle whose readiness it reports as `ready` events. */
+/**
+ * Input of the `watchReady` actor: the handle whose readiness it reports as `ready` events. Its
+ * first report must be sent synchronously when it starts (`false` when the handle has nothing
+ * to say yet), because the kernel holds presentations back until it arrives.
+ */
 export interface WatchInput<Handle> {
   readonly id: string;
+  /** The actor's own ID, sent with each report. */
+  readonly actor: string;
   readonly handle: Handle;
 }
 
@@ -195,6 +210,8 @@ export interface AudioEvent {
 export interface ReadyEvent {
   readonly type: "ready";
   readonly id: string;
+  /** The watcher that reported, so a report from a replaced one is ignored. */
+  readonly actor: string;
   readonly ready: boolean;
 }
 /**
@@ -282,6 +299,7 @@ export function createKernelMachine<Handle extends TargetHandle>() {
       watching: new Map(),
       ready: new Map(),
       spawned: 0,
+      owed: false,
     }),
     invoke: [{ src: "connection" }, { src: "audio" }],
     initial: "idle",
@@ -315,6 +333,7 @@ export function createKernelMachine<Handle extends TargetHandle>() {
               watched: new Set(),
               watching: new Map(),
               ready: new Map(),
+              owed: false,
               snapshot: undefined,
               pending: undefined,
               plan: undefined,
@@ -327,20 +346,37 @@ export function createKernelMachine<Handle extends TargetHandle>() {
           }),
         },
       ],
-      update: {
-        actions: [
-          assign({
-            raw: ({ event }) => event.snapshot,
-            desired: ({ event }) => event.snapshot.revision,
-          }),
-          raise({ type: "present", force: true }),
-        ],
-      },
+      update: [
+        {
+          // A revision using a kind the target cannot render fails on arrival, before anything
+          // is touched. `raw` stays the last renderable revision, so the medium keeps showing it
+          // and a handle that arrives later is still drawn into it. A target that has failed
+          // keeps the failure that stopped it.
+          guard: and([
+            not(stateIn("#kernel.error")),
+            ({ context, event }) => unrenderable(context.input, event.snapshot) !== undefined,
+          ]),
+          actions: assign(({ context, event }) => ({
+            desired: event.snapshot.revision,
+            error: unrenderable(context.input, event.snapshot),
+            failed: event.snapshot.revision,
+          })),
+        },
+        {
+          actions: [
+            assign({
+              raw: ({ event }) => event.snapshot,
+              desired: ({ event }) => event.snapshot.revision,
+            }),
+            raise({ type: "present", force: true }),
+          ],
+        },
+      ],
       ready: {
         actions: [
           assign({
             ready: ({ context, event }) =>
-              context.watching.has(event.id)
+              context.watching.get(event.id)?.actor === event.actor
                 ? new Map(context.ready).set(event.id, event.ready)
                 : context.ready,
           }),
@@ -356,10 +392,23 @@ export function createKernelMachine<Handle extends TargetHandle>() {
           const watchers = diffWatchers(context, result.watched);
           for (const actor of watchers.stop) enqueue.stopChild(actor);
           for (const [id, { handle, actor }] of watchers.start) {
-            enqueue.spawnChild("watchReady", { id: actor, input: { id, handle } });
+            enqueue.spawnChild("watchReady", { id: actor, input: { id, actor, handle } });
           }
           const { watching, ready, spawned } = watchers;
-          const changed = event.force || result.signature !== context.signature;
+          const changed = event.force || context.owed || result.signature !== context.signature;
+          if ([...watching.keys()].some((id) => !ready.has(id))) {
+            // A new watcher has not reported yet, and its source may well have drawn already:
+            // presenting it as loading would flash the fallback. Its first report is already
+            // queued (`WatchInput`), and presents again; until then nothing new is queued.
+            enqueue.assign({
+              watching,
+              ready,
+              spawned,
+              owed: changed,
+              pending: changed ? undefined : context.pending,
+            });
+            return;
+          }
           enqueue.assign({
             boundaries: result.state,
             signature: result.signature,
@@ -367,6 +416,7 @@ export function createKernelMachine<Handle extends TargetHandle>() {
             watching,
             ready,
             spawned,
+            owed: false,
             pending: changed ? result.snapshot : context.pending,
           });
         }),
@@ -453,16 +503,6 @@ export function createKernelMachine<Handle extends TargetHandle>() {
           idle: {
             always: [
               {
-                // A revision using a kind the target cannot render fails before anything is
-                // touched; the medium keeps the last revision it rendered.
-                guard: ({ context }) => unrenderable(context) !== undefined,
-                actions: assign(({ context }) => ({
-                  pending: undefined,
-                  error: unrenderable(context),
-                  failed: context.pending?.revision,
-                })),
-              },
-              {
                 guard: ({ context }) => context.pending !== undefined,
                 target: "applying",
                 actions: enqueueActions(({ context, enqueue }) => {
@@ -511,8 +551,8 @@ export function createKernelMachine<Handle extends TargetHandle>() {
                       return { handles, plan: undefined, error, failed: revision };
                     }
                     const settled = Math.max(context.settled ?? revision, revision);
-                    // Re-rendering an older revision (a handle arrived after a newer one was
-                    // refused for a missing plugin) leaves that failure standing.
+                    // Rendering a revision older than one refused for a missing plugin (a handle
+                    // arrived after the refusal) leaves that failure standing.
                     return revision < (context.failed ?? 0)
                       ? { handles, plan: undefined, settled }
                       : { handles, plan: undefined, settled, error: undefined, failed: undefined };
@@ -719,11 +759,10 @@ export function readinessOf<Handle extends TargetHandle>(
   return context.ready.get(id) === true ? "ready" : "loading";
 }
 
-/** Why the pending snapshot cannot be rendered: kinds it uses that no plugin renders. */
-function unrenderable<Handle>(context: KernelContext<Handle>): Error | undefined {
-  const { pending, input } = context;
-  if (pending === undefined || input.plugins === undefined) return undefined;
-  const absent = [...new Set(pending.sources.map((source) => source.kind))]
+/** Why a snapshot cannot be rendered: kinds it uses that no plugin renders. */
+function unrenderable(input: KernelInput, snapshot: Snapshot): Error | undefined {
+  if (input.plugins === undefined) return undefined;
+  const absent = [...new Set(snapshot.sources.map((source) => source.kind))]
     .filter((kind) => input.plugins?.has(kind) !== true)
     .sort();
   if (absent.length === 0) return undefined;

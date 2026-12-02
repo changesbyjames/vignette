@@ -62,7 +62,8 @@ export interface TargetHandle {
   event?(event: ShowEvent): void | Promise<void>;
   /**
    * Says when the medium has drawn the source (its first frame), which is later than the handle
-   * existing: call `report` with the current state at once, and again whenever it changes. The
+   * existing: call `report` with the current state at once, and again whenever it changes. A
+   * handle that does not report synchronously counts as not drawn until it does. The
    * kernel calls this only while a `<Pending>` boundary waits on the source, and calls the
    * returned function when it stops waiting. A handle without it is ready as soon as it is live.
    */
@@ -267,10 +268,14 @@ export function createTarget<
       }),
       apply: fromPromise(({ input }) => apply(input)),
       watchReady: fromCallback(({ input, sendBack }) => {
-        // A handle whose `ready` throws never reports, so its boundary keeps its fallback.
+        // The kernel waits for a first report, so one is always sent at once: `false` from a
+        // handle that has not reported synchronously (it is not drawn as far as anyone knows),
+        // or whose `ready` throws, which keeps its boundary's fallback.
         let stopped = false;
+        let reported = false;
         const report = (ready: boolean) => {
-          if (!stopped) sendBack({ type: "ready", id: input.id, ready });
+          reported = true;
+          if (!stopped) sendBack({ type: "ready", id: input.id, actor: input.actor, ready });
         };
         let stop: (() => void) | undefined = undefined;
         try {
@@ -278,6 +283,7 @@ export function createTarget<
         } catch {
           stop = undefined;
         }
+        if (!reported) report(false);
         return () => {
           stopped = true;
           void settle(() => stop?.());
