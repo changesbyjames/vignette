@@ -124,6 +124,31 @@ impl MessageStream {
     }
 }
 
+/// Stream messages from stdin, one JSON message per line, and a receiver that fires when stdin
+/// closes: how a JavaScript host feeds a runtime it runs as a child process. A malformed line ends the stream with its error, as a malformed SSE record does.
+pub fn stdin() -> (MessageStream, tokio::sync::oneshot::Receiver<()>) {
+    use tokio::io::AsyncBufReadExt;
+    let (sender, receiver) = tokio::sync::mpsc::channel(64);
+    let (closed_tx, closed_rx) = tokio::sync::oneshot::channel();
+    tokio::spawn(async move {
+        let mut lines = tokio::io::BufReader::new(tokio::io::stdin()).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            if line.trim().is_empty() {
+                continue;
+            }
+            let message = decode_message(&line);
+            let malformed = message.is_err();
+            if sender.send(message).await.is_err() || malformed {
+                break;
+            }
+        }
+        // Keep reading after a malformed line ends the stream, so closing stdin still shuts down.
+        while let Ok(Some(_)) = lines.next_line().await {}
+        let _ = closed_tx.send(());
+    });
+    (MessageStream::from_receiver(receiver), closed_rx)
+}
+
 /// Follows the stream at `url`: server-sent events for `http:` and `https:`, a WebSocket for `ws:`
 /// and `wss:`. Each new connection starts with the server's replay of setup and the latest update,
 /// which converges a reconnected runtime.

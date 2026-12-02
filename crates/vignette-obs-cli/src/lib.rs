@@ -91,7 +91,7 @@ async fn run(args: Args, plugins: Vec<Arc<dyn ObsSourcePlugin>>) -> Result<(), B
     let reporter = tokio::spawn(report(runtime.watch_status(), args.status_json, !args.quiet));
     let mut stdin_closed: Option<tokio::sync::oneshot::Receiver<()>> = None;
     let stream = if args.stream == "-" {
-        let (stream, closed) = stdin_stream();
+        let (stream, closed) = vignette_obs::stream::stdin();
         stdin_closed = Some(closed);
         stream
     } else {
@@ -118,31 +118,6 @@ async fn run(args: Args, plugins: Vec<Arc<dyn ObsSourcePlugin>>) -> Result<(), B
     runtime.shutdown().await;
     reporter.abort();
     Ok(())
-}
-
-/// Stream messages from stdin, one JSON message per line, and a receiver that fires when stdin
-/// closes. A malformed line ends the stream with its error, as a malformed SSE record does.
-fn stdin_stream() -> (vignette_obs::stream::MessageStream, tokio::sync::oneshot::Receiver<()>) {
-    use tokio::io::AsyncBufReadExt;
-    let (sender, receiver) = tokio::sync::mpsc::channel(64);
-    let (closed_tx, closed_rx) = tokio::sync::oneshot::channel();
-    tokio::spawn(async move {
-        let mut lines = tokio::io::BufReader::new(tokio::io::stdin()).lines();
-        while let Ok(Some(line)) = lines.next_line().await {
-            if line.trim().is_empty() {
-                continue;
-            }
-            let message = vignette_obs::stream::decode_message(&line);
-            let malformed = message.is_err();
-            if sender.send(message).await.is_err() || malformed {
-                break;
-            }
-        }
-        // Keep reading after a malformed line ends the stream, so closing stdin still shuts down.
-        while let Ok(Some(_)) = lines.next_line().await {}
-        let _ = closed_tx.send(());
-    });
-    (vignette_obs::stream::MessageStream::from_receiver(receiver), closed_rx)
 }
 
 /// Writes the human status line to stderr and, with `--status-json`, the JSON line to stdout,

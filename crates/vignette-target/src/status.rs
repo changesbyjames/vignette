@@ -123,14 +123,21 @@ impl TargetStatus {
         serde_json::to_string(self).unwrap_or_default()
     }
 
-    /// One human-readable line: the phase, asset progress, the settled revision, the connection
-    /// unless it is open, sources still preparing, failed sources, and any error.
+    /// One human-readable line, as `vignette obs` prints it: [`describe_as`](Self::describe_as)
+    /// with `obs`.
     pub fn describe(&self) -> String {
+        self.describe_as("obs")
+    }
+
+    /// One human-readable line starting with `label`: the phase, asset progress, the settled
+    /// revision, the connection unless it is open, sources still preparing, failed sources, and
+    /// any error.
+    pub fn describe_as(&self, label: &str) -> String {
         let phase = serde_json::to_value(self.phase)
             .ok()
             .and_then(|value| value.as_str().map(str::to_owned))
             .unwrap_or_default();
-        let mut parts = vec![format!("obs: {phase}")];
+        let mut parts = vec![format!("{label}: {phase}")];
         if let (Phase::DownloadingAssets, Some(assets)) = (self.phase, &self.assets) {
             parts.push(format!("{}/{} assets", assets.done, assets.total));
         }

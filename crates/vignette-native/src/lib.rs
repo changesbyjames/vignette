@@ -1,0 +1,151 @@
+//! An experimental native runtime for [Vignette](https://github.com/changesbyjames/vignette)
+//! shows: what OBS does for a show, in one process. It follows a show's stream, renders each source
+//! through its plugin, composites the active scene with wgpu, mixes its sound, and encodes and
+//! publishes the result through FFmpeg, to RTSP or anything else FFmpeg writes.
+//!
+//! ```no_run
+//! # async fn example() -> Result<(), Box<dyn std::error::Error>> {
+//! use vignette_native::{NativeRuntime, OutputOptions};
+//!
+//! let runtime = NativeRuntime::builder().output(OutputOptions::new("rtsp://127.0.0.1:8554/show")).build()?;
+//! runtime.follow(vignette_target::stream::connect("http://localhost:4173/stream", Default::default())?);
+//! # Ok(()) }
+//! ```
+//!
+//! Nothing directs it but the stream. Source kinds are [`SourcePlugin`]s; the built-ins are
+//! plugins too.
+
+mod audio;
+mod compositor;
+mod engine;
+mod gpu;
+mod output;
+mod pipeline;
+pub mod plugin;
+mod preview;
+pub mod sources;
+mod state;
+mod video;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use tokio::sync::{mpsc, oneshot, watch};
+use vignette_target::TargetStatus;
+use vignette_target::stream::MessageStream;
+
+pub use audio::{AudioOutput, BLOCK_FRAMES, SAMPLE_RATE};
+pub use gpu::{Gpu, GpuError};
+pub use output::OutputOptions;
+pub use plugin::{PluginError, SourceContext, SourceHandle, SourcePlugin, Updated};
+pub use video::{CpuFrame, PixelFormat, VideoFrame, VideoOutput};
+
+use engine::{Command, Config, Engine};
+
+/// Builds a [`NativeRuntime`].
+#[derive(Default)]
+pub struct NativeRuntimeBuilder {
+    plugins: Vec<Arc<dyn SourcePlugin>>,
+    builtins: bool,
+    dir: Option<PathBuf>,
+    output: Option<OutputOptions>,
+    gpu: Option<Gpu>,
+}
+
+impl NativeRuntimeBuilder {
+    /// Registers a plugin; a later plugin for the same kind wins, so plugins can replace built-ins.
+    pub fn plugin(mut self, plugin: impl SourcePlugin + 'static) -> Self {
+        self.plugins.push(Arc::new(plugin));
+        self
+    }
+
+    /// Registers a shared plugin.
+    pub fn plugin_arc(mut self, plugin: Arc<dyn SourcePlugin>) -> Self {
+        self.plugins.push(plugin);
+        self
+    }
+
+    /// Leaves out the built-in plugins.
+    pub fn without_builtins(mut self) -> Self {
+        self.builtins = false;
+        self
+    }
+
+    /// Where to keep downloaded assets and the files sources write (default: `vignette/native` in
+    /// the user's cache directory).
+    pub fn dir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.dir = Some(dir.into());
+        self
+    }
+
+    /// Publishes the program here. Without an output the runtime still composites (for the
+    /// preview) but encodes nothing.
+    pub fn output(mut self, output: OutputOptions) -> Self {
+        self.output = Some(output);
+        self
+    }
+
+    /// Renders with this device instead of opening the default one.
+    pub fn gpu(mut self, gpu: Gpu) -> Self {
+        self.gpu = Some(gpu);
+        self
+    }
+
+    /// Starts the runtime's engine on the current Tokio runtime. It does nothing until it
+    /// [follows](NativeRuntime::follow) a stream.
+    pub fn build(self) -> Result<NativeRuntime, GpuError> {
+        let gpu = match self.gpu {
+            Some(gpu) => gpu,
+            None => Gpu::new()?,
+        };
+        let mut plugins = if self.builtins { sources::builtins() } else { Vec::new() };
+        plugins.extend(self.plugins);
+        let dir = self.dir.unwrap_or_else(default_dir);
+        let (status, status_receiver) = watch::channel(TargetStatus::default());
+        let (commands, receiver) = mpsc::channel(8);
+        let engine = Engine::new(Config { plugins, gpu, dir, output: self.output, preview: None }, status);
+        tokio::spawn(engine.run(receiver));
+        Ok(NativeRuntime { commands, status: status_receiver })
+    }
+}
+
+fn default_dir() -> PathBuf {
+    let cache = std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).or_else(|| {
+        std::env::var_os("HOME").map(|home| {
+            let home = PathBuf::from(home);
+            if cfg!(target_os = "macos") { home.join("Library/Caches") } else { home.join(".cache") }
+        })
+    });
+    cache.unwrap_or_else(std::env::temp_dir).join("vignette").join("native")
+}
+
+/// The running runtime.
+pub struct NativeRuntime {
+    commands: mpsc::Sender<Command>,
+    status: watch::Receiver<TargetStatus>,
+}
+
+impl NativeRuntime {
+    /// A builder with the built-in plugins.
+    pub fn builder() -> NativeRuntimeBuilder {
+        NativeRuntimeBuilder { builtins: true, ..Default::default() }
+    }
+
+    /// Follows `stream`, in place of any stream followed before.
+    pub fn follow(&self, stream: MessageStream) {
+        let _ = self.commands.try_send(Command::Follow(stream));
+    }
+
+    /// The runtime's status, as it changes.
+    pub fn watch_status(&self) -> watch::Receiver<TargetStatus> {
+        self.status.clone()
+    }
+
+    /// Disposes every source, then finishes the output.
+    pub async fn shutdown(self) {
+        let (done, finished) = oneshot::channel();
+        if self.commands.send(Command::Shutdown(done)).await.is_ok() {
+            let _ = finished.await;
+        }
+    }
+}

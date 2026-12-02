@@ -1,0 +1,40 @@
+[package]
+name = "vignette-native"
+description = "An experimental native runtime for Vignette shows: composite, mix, encode and publish, without OBS."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "vignette-native"
+path = "src/main.rs"
+
+[features]
+default = []
+
+[dependencies]
+bytemuck = { version = "1", features = ["derive"] }
+clap.workspace = true
+ffmpeg-next = "9.1"
+futures-util.workspace = true
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
+indexmap.workspace = true
+pollster = "0.4"
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+vignette-target = { workspace = true, features = ["sse", "websocket-stream"] }
+wgpu = "30"
+
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
