@@ -6,6 +6,7 @@
 #[rustfmt::skip]
 mod generated;
 mod sse;
+mod validate;
 
 use std::pin::Pin;
 use std::task::{Context, Poll};
@@ -17,6 +18,7 @@ use tokio_util::sync::CancellationToken;
 
 pub use generated::*;
 pub use sse::{SseParser, SseRecord};
+pub use validate::is_stable_id;
 
 /// Why a stream could not be read.
 #[derive(Debug, thiserror::Error)]
@@ -69,8 +71,13 @@ pub fn decode_message(text: &str) -> Result<StreamMessage, StreamError> {
     decode_message_value(value)
 }
 
+/// Decodes a message after checking it against the schema, and its IDs against the rules the
+/// schema cannot express: a target may then rely on every range the schema states.
 fn decode_message_value(value: serde_json::Value) -> Result<StreamMessage, StreamError> {
-    serde_json::from_value(value).map_err(|error| StreamError::Malformed(error.to_string()))
+    validate::schema(&value).map_err(StreamError::Malformed)?;
+    let message = serde_json::from_value(value).map_err(|error| StreamError::Malformed(error.to_string()))?;
+    validate::rules(&message).map_err(StreamError::Malformed)?;
+    Ok(message)
 }
 
 /// Reconnection delays: doubling from `initial` up to `maximum`.

@@ -21,6 +21,7 @@ base64.workspace = true
 futures-util.workspace = true
 hex.workspace = true
 indexmap.workspace = true
+jsonschema = { version = "0.64", default-features = false }
 regress.workspace = true
 reqwest = { workspace = true, optional = true }
 serde.workspace = true

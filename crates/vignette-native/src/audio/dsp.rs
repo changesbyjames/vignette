@@ -7,9 +7,6 @@ use vignette_target::stream::{AudioChannel, AudioFilter, MixLimiter};
 
 use super::SAMPLE_RATE;
 
-/// The longest sync offset, as the schema allows (`MAX_SYNC_OFFSET_MS`).
-const MAX_SYNC_OFFSET_MS: i64 = 20_000;
-
 /// Decibels to a linear gain.
 pub(crate) fn gain(db: f64) -> f32 {
     10f64.powf(db / 20.0) as f32
@@ -107,8 +104,9 @@ impl ChannelProcessor {
             frame[1] *= right_gain;
         }
 
-        // A positive sync offset delays the sound; a negative one cannot be honoured live.
-        let delay = channel.sync_offset_ms.clamp(0, MAX_SYNC_OFFSET_MS) as usize * SAMPLE_RATE as usize / 1000;
+        // A positive sync offset delays the sound; a negative one cannot be honoured live. The
+        // stream's validation bounds it (at most 20 s).
+        let delay = channel.sync_offset_ms.max(0) as usize * SAMPLE_RATE as usize / 1000;
         if delay > 0 || !self.delay.is_empty() {
             while self.delay.len() < delay {
                 self.delay.push_back([0.0; 2]);
@@ -448,16 +446,5 @@ mod tests {
                 prop_assert!((output - input * gain(db)).abs() <= 1e-6 * gain(db).max(1.0));
             }
         }
-    }
-
-    /// Outside the schema's range, a sync offset used to overflow (`usize` multiplication) or ask
-    /// for a buffer of hours.
-    #[test]
-    fn an_out_of_range_sync_offset_is_clamped() {
-        let mut processor = ChannelProcessor::default();
-        let channel = AudioChannel { sync_offset_ms: i64::MAX, ..channel(Vec::new()) };
-        let mut frames = vec![[0.5f32; 2]; 1024];
-        processor.process(&channel, &mut frames);
-        assert_eq!(processor.delay.len(), MAX_SYNC_OFFSET_MS as usize * SAMPLE_RATE as usize / 1000);
     }
 }
