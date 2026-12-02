@@ -13,5 +13,5 @@ pub fn generate(schema_path: &Path) -> String {
     space.add_root_schema(schema).expect("typify accepts the stream schema");
     let file: syn::File =
         syn::parse2(space.to_stream().expect("typify renders the types")).expect("typify emits valid Rust");
-    format!("{}{}", crate::header("crates/vignette-obs/schema/stream.schema.json"), prettyplease::unparse(&file))
+    format!("{}{}", crate::header("crates/vignette-target/schema/stream.schema.json"), prettyplease::unparse(&file))
 }

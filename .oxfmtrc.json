@@ -21,7 +21,7 @@
     "tools/",
     "packages/vignette/vendor/",
     "packages/obs-conformance/fixtures/",
-    "crates/vignette-obs/schema/",
+    "crates/vignette-target/schema/",
     "target/",
     "crates/vignette-obs/tests/fixtures/"
   ]

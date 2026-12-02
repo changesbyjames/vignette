@@ -2564,7 +2564,6 @@ dependencies = [
  "indexmap",
  "proptest",
  "regress 0.10.5",
- "reqwest",
  "serde",
  "serde_json",
  "sha2",
@@ -2574,6 +2573,7 @@ dependencies = [
  "tokio-util",
  "tracing",
  "url",
+ "vignette-target",
 ]
 
 [[package]]
@@ -2596,6 +2596,27 @@ dependencies = [
  "serde_json",
  "tokio",
  "vignette-obs",
+]
+
+[[package]]
+name = "vignette-target"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "futures-util",
+ "hex",
+ "indexmap",
+ "regress 0.10.5",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tokio",
+ "tokio-tungstenite",
+ "tokio-util",
+ "tracing",
+ "url",
 ]
 
 [[package]]

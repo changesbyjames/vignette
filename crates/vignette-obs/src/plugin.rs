@@ -3,9 +3,7 @@
 //! ([`crate::process_plugin`]) bridge plugins written in other languages.
 
 use std::collections::HashSet;
-use std::future::Future;
 use std::path::PathBuf;
-use std::pin::Pin;
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -14,8 +12,8 @@ use tokio_util::sync::CancellationToken;
 use crate::json::JsonObject;
 use crate::stream::{Canvas, ShowEvent, Source};
 
-/// A boxed, sendable future, so plugin traits stay object-safe.
-pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+/// A boxed, sendable future, so plugin traits stay object-safe (from `vignette-target`).
+pub use vignette_target::BoxFuture;
 
 /// What a plugin asks OBS to create for its source.
 #[derive(Debug, Clone, PartialEq)]

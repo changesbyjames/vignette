@@ -1,6 +1,6 @@
 //! `cargo xtask codegen [--check]`: regenerates the code the runtime derives from specifications.
 //!
-//! - `crates/vignette-obs/src/stream/generated.rs` from `crates/vignette-obs/schema/stream.schema.json`,
+//! - `crates/vignette-target/src/stream/generated.rs` from `crates/vignette-target/schema/stream.schema.json`,
 //!   which `pnpm --filter @strangecyan/vignette schema` exports from the Zod schemas.
 //! - `crates/vignette-obs/src/obs/protocol.rs` from `reference/obs-websocket/protocol.json`, for
 //!   the obs-websocket requests the runtime sends.
@@ -32,8 +32,8 @@ fn codegen(check: bool) -> ExitCode {
     let root = root();
     let outputs = [
         (
-            root.join("crates/vignette-obs/src/stream/generated.rs"),
-            stream::generate(&root.join("crates/vignette-obs/schema/stream.schema.json")),
+            root.join("crates/vignette-target/src/stream/generated.rs"),
+            stream::generate(&root.join("crates/vignette-target/schema/stream.schema.json")),
         ),
         (
             root.join("crates/vignette-obs/src/obs/protocol.rs"),

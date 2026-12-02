@@ -1,6 +1,6 @@
-//! A show's assets as local files OBS loads: each downloaded once, verified against its `sha256-`
-//! hash, and kept at `<dir>/<hex digest><extension>` (`obs/asset-store.ts`). Files outlive the
-//! runtime, because OBS reloads the inputs naming them whenever it starts.
+//! A show's assets as local files: each downloaded once, verified against its `sha256-` hash, and
+//! kept at `<dir>/<hex digest><extension>`. Files outlive the runtime, because OBS reloads the inputs
+//! naming them whenever it starts.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -12,8 +12,7 @@ use sha2::{Digest, Sha256};
 use crate::stream::AssetEntry;
 
 /// Downloads one asset's bytes.
-pub type AssetFetcher =
-    Arc<dyn Fn(AssetEntry) -> crate::plugin::BoxFuture<'static, Result<Vec<u8>, String>> + Send + Sync>;
+pub type AssetFetcher = Arc<dyn Fn(AssetEntry) -> crate::BoxFuture<'static, Result<Vec<u8>, String>> + Send + Sync>;
 
 /// The content-addressed file store.
 #[derive(Debug)]

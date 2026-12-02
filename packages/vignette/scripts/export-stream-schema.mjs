@@ -1,4 +1,4 @@
-// Writes the stream's JSON Schema to crates/vignette-obs/schema/stream.schema.json, from which the
+// Writes the stream's JSON Schema to crates/vignette-target/schema/stream.schema.json, from which the
 // Rust runtime generates its stream types (`cargo xtask codegen`). The composer→runtime contract
 // is the Zod schemas in this package; this file is their exported form, and CI checks it is fresh
 // with `--check`. Named sub-schemas become `$defs`, so the generated Rust types have their names.
@@ -13,7 +13,7 @@ import { z } from "zod";
 import * as vignette from "../dist/index.js";
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const output = resolve(packageRoot, "../../crates/vignette-obs/schema/stream.schema.json");
+const output = resolve(packageRoot, "../../crates/vignette-target/schema/stream.schema.json");
 
 /** Schemas exported under their own names, so they are `$defs` rather than inlined copies. */
 const NAMED = [

@@ -1,0 +1,37 @@
+[package]
+name = "vignette-target"
+description = "Follow a Vignette show's stream: its message types and readers, target status, and asset store."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords = ["vignette", "broadcast", "streaming"]
+categories = ["multimedia"]
+
+[features]
+default = ["sse", "websocket-stream"]
+## Read streams over server-sent events (`http:` and `https:` URLs).
+sse = ["dep:reqwest"]
+## Read streams over WebSockets (`ws:` and `wss:` URLs).
+websocket-stream = ["dep:tokio-tungstenite"]
+
+[dependencies]
+base64.workspace = true
+futures-util.workspace = true
+hex.workspace = true
+indexmap.workspace = true
+regress.workspace = true
+reqwest = { workspace = true, optional = true }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-tungstenite = { workspace = true, optional = true }
+tokio-util.workspace = true
+tracing.workspace = true
+url.workspace = true
+
+[lints]
+workspace = true

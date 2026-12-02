@@ -15,7 +15,6 @@
 //! implement [`ObsSourcePlugin`] and register it with [`ObsRuntimeBuilder::plugin`], or run one in
 //! another process with [`process_plugin::ProcessPlugin`].
 
-pub mod assets;
 pub mod audio;
 pub mod clock;
 pub mod directory;
@@ -33,8 +32,8 @@ pub mod process_plugin;
 mod runtime;
 #[cfg(feature = "builtins")]
 pub mod sources;
-pub mod status;
-pub mod stream;
+
+pub use vignette_target::{assets, status, stream};
 
 pub use plugin::{BoxFuture, ObsHandle, ObsInput, ObsSourcePlugin, PluginContext, PluginError, Updated};
 pub use runtime::{BuildError, Following, ObsRuntime, ObsRuntimeBuilder, RetryOptions, SettleError};
