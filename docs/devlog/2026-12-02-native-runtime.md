@@ -122,3 +122,8 @@ Running log of [plan 019](../../plans/019-native-runtime.md). Newest entries at 
   OBS, Helvetica here).
 - What it took: about 4,600 lines of Rust in `vignette-native`, plus the shared pieces moved to
   `vignette-target` and `vignette-moq-relay`. Follow-ups are in the plan.
+
+## 7. Testing the limits
+
+Property tests, fuzzing, randomized race tests and scaling benchmarks found eleven bugs (fixed) and
+three scaling problems (fixed): see [the limits report](2026-12-02-native-runtime-limits.md).

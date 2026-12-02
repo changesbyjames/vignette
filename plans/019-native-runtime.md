@@ -80,8 +80,12 @@ at the canvas's frame rate.
   Vulkan, and the preview is a winit window.
 - Zero-copy encoding: the canvas is read back as NV12 for FFmpeg; an IOSurface-backed
   `CVPixelBuffer` would hand VideoToolbox the GPU's frame directly.
-- Video decoding converts to RGBA on the CPU; decoding to NV12 (or VideoToolbox's hardware
-  frames) and converting in a shader would cut the cost per source.
+- Video decoding converts on the GPU (done: 4:2:0 planes, converted in the shader with the stream's
+  matrix); VideoToolbox's hardware decoding would cut the remaining CPU per source.
+- Chromium plays no H.264 or AAC: the downloaded CEF builds leave proprietary codecs out, while
+  OBS's include them. A CEF built with `proprietary_codecs` would match OBS (and bring codec
+  licensing).
+- Instanced drawing, if a show needs more than about 5,000 items at 30 fps.
 - Noise suppression passes through; RNNoise would match OBS.
 - A JavaScript target that runs the binary as `obsTarget` runs `vignette-obs`, and a conformance
   harness for this runtime (frames and audio, compared with tolerance, rather than OBS state).
@@ -97,6 +101,13 @@ start and to link nothing from the build machine. Linux builds run in a pinned U
 `.github/workflows/native.yml` runs it for all five targets and attaches the archives to releases.
 Without libx264 (GPL), the default H.264 encoder off macOS is the first hardware encoder that opens
 (NVENC, Quick Sync, AMF, Media Foundation on Windows), else OpenH264.
+
+## Testing and limits
+
+Property tests, randomized engine race tests (also under ThreadSanitizer), GPU tests and fuzz
+targets (`crates/vignette-target/fuzz`) cover the complicated parts; `scripts/native-bench.mjs`
+measures scaling. Findings, fixes and limits:
+[the limits report](../docs/devlog/2026-12-02-native-runtime-limits.md).
 
 ## Out of scope
 

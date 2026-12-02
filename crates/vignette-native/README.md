@@ -84,6 +84,17 @@ Chromium on purpose. On Linux the executables also need to find `libcef.so` and 
 A build with more plugins: `vignette_native::cli::main_with(vec![Arc::new(MyPlugin)])`, bundled with
 `vignette-native-bundle <executable>`.
 
+`--stats <seconds>` writes the pipeline's statistics as JSON lines on stderr: frame rate, late and
+dropped frames, drawing, readback and encoding times, frames presented by sources. Video in 4:2:0
+(H.264, HEVC and VP9 in practice) is uploaded as its planes and converted on the GPU with the
+stream's matrix (BT.709 when untagged, as Chromium assumes). Chromium runs one renderer process per
+site, so many text or frame pages share one.
+
+Testing: `cargo test -p vignette-native` (property tests, GPU tests and the randomized engine race
+test; `PROPTEST_CASES=3000` for a soak), the fuzz targets in `crates/vignette-target/fuzz`
+(`cargo +nightly fuzz run sse_stream`), and `node scripts/native-bench.mjs <executable>` for
+scaling. See [the limits report](../../docs/devlog/2026-12-02-native-runtime-limits.md).
+
 The preview is an AppKit window on macOS and a winit window elsewhere. The GPU backend is Metal on
 macOS, Direct3D 12 on Windows, and Vulkan (else GL) on Linux, which Chromium's shared textures
 import into; `WGPU_BACKEND` overrides it. Where shared textures are unavailable (no GPU, or
