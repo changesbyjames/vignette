@@ -26,10 +26,10 @@ implementation progress over full verification.
 ## Architecture boundaries
 
 Everything ships as one package, `packages/vignette` (npm `@strangecyan/vignette`), with subpath
-exports `.`, `./react`, `./dom`, `./obs`, `./obs/testing`, `./frame`, `./frame/mount`, `./bundle`,
-`./vite` and `./yoga.wasm`, and the `vignette` bin (`src/cli`, not an export: importing it runs the
-CLI). `vite` and `playwright` are optional peer dependencies: only `bundle`, `vite` and the `dev`,
-`build` and `preview` commands use them, and they import them lazily (`loadVite()`,
+exports `.`, `./react`, `./dom`, `./obs`, `./obs/testing`, `./native`, `./frame`, `./frame/mount`,
+`./bundle`, `./vite` and `./yoga.wasm`, and the `vignette` bin (`src/cli`, not an export: importing
+it runs the CLI). `vite` and `playwright` are optional peer dependencies: only `bundle`, `vite` and
+the `dev`, `build` and `preview` commands use them, and they import them lazily (`loadVite()`,
 `import("playwright")`), so `@strangecyan/vignette` and `@strangecyan/vignette/obs` load without
 either. Environment separation is enforced per directory of `packages/vignette/src/` by
 `no-restricted-imports` rules in `oxlint.config.ts`, not by package boundaries:
@@ -41,8 +41,9 @@ either. Environment separation is enforced per directory of `packages/vignette/s
   each other. They may not import `node:*` or Node built-ins, `react-dom`, `obs-websocket-js`,
   `playwright`, `vite`, `@tanstack/react-query`, or anything under `obs`, `dom`, `react`, `frame`,
   `bundle`, `vite` or `cli`.
-- `obs` (the OBS target) may not import `dom` or `react`.
-- `dom` and `react` (browser targets) may not import `obs` or Node built-ins.
+- `obs` (the OBS target) may not import `dom` or `react`; `native` (the native target) may not
+  import `obs`, `dom` or `react`.
+- `dom` and `react` (browser targets) may not import `obs`, `native` or Node built-ins.
 - `web-media` (the Web Audio mixer and picture delay line both browser targets share) may not import
   any target, client or tooling directory, or Node built-ins.
 - `frame`, `bundle`, `vite` and `cli` sit on top and may import the directories they need.
@@ -56,11 +57,46 @@ either. Environment separation is enforced per directory of `packages/vignette/s
 
 Targets consume immutable snapshots; they never inspect React fibers or host nodes. The OBS planner
 is a pure data transformation; transport and retries live outside it.
-`@strangecyan/vignette/obs/testing` (`FakeObs`, `ManualClock`) exists for tests; production code
-never imports it.
+`@strangecyan/vignette/obs/testing` (`FakeObs`) exists for tests and the conformance harness;
+production code never imports it.
+
+The OBS runtime is Rust (plans 017 and 018): `crates/vignette-obs` (the library),
+`crates/vignette-obs-cli` (the `vignette-obs` binary) and `crates/vignette-obs-probe` (the
+conformance probe plugin). `@strangecyan/vignette/obs`'s `obsTarget` runs the binary as a child
+process: stream messages on its stdin, status lines on its stdout, stdin closing to shut it down.
+OBS source plugins are Rust executables speaking the process plugin protocol
+(`vignette_obs::process_plugin`); there is no JavaScript OBS plugin API. A JS package refers to its
+plugin with an `ObsPlugin` (`{ binary }`), e.g. `moqObs`, whose binary ships in per-platform
+packages. The binaries' npm packages live in `npm/` and are built by
+`node scripts/native-packages.mjs build` (part of `pnpm build`, so building needs a Rust toolchain).
+Stream types are generated from the Zod schemas (`pnpm --filter @strangecyan/vignette schema`, then
+`cargo xtask codegen`) and obs-websocket requests from `reference/obs-websocket/protocol.json`;
+never edit the generated files. `pnpm rust:check` runs fmt, clippy, tests and the freshness checks;
+`pnpm test:obs-conformance` runs the harness through `vignette obs`, and
+`pnpm test:obs-conformance:rust` against the binary directly.
+
+`crates/vignette-target` holds what every Rust target shares: the stream types and readers (every
+message validated against the exported schema where it is decoded), the status, the asset store, the
+text page, and the target kernel (plan 020): `vignette_target::kernel` follows streams, stages
+assets, runs one task per source, and renders through a `Medium`. `vignette-obs` (`ObsMedium`) and
+`vignette-native` (`NativeMedium`) are media; neither has an engine of its own.
+`crates/vignette-native` (plan 019) is an experimental runtime that replaces OBS itself: wgpu
+compositing, CEF for pages, FFmpeg for decoding and encoding, publishing to RTSP. It and
+`packages/moq/native-plugin` are not default workspace members (they need FFmpeg's libraries, Ninja,
+and download CEF): build them with `-p`. Programs drive it over its control protocol
+(`vignette-native - --control`, plan 021): `@strangecyan/vignette/native`'s `nativeTarget` and
+`crates/vignette-native-process` (`NativeProcess`, a light default member, which also holds the
+protocol types and the plugin side of its process plugins, `--source`). Both supervise the runtime
+and replay the show into a new one; the encoding and outputs (streams, recordings) change while it
+runs. `pnpm dist:native` (`scripts/native-dist.mjs`) builds a platform's self-contained archive from
+pinned inputs (`crates/vignette-native/packaging/`); `.github/workflows/native.yml` builds all five.
+Its tests need a GPU; `scripts/native-bench.mjs` measures scaling and `crates/vignette-target/fuzz`
+holds cargo-fuzz targets for the stream (nightly). `packages/moq/relay` is the MoQ relay both `moq`
+plugins share.
 
 `packages/moq` (`@strangecyan/vignette-moq`) and `examples/*` use only `@strangecyan/vignette`'s
-public entries, like any other consumer.
+public entries, like any other consumer. So does `packages/obs-conformance` (private), the black-box
+harness that measures any OBS runtime process against recorded fixtures; see its README.
 
 ## Vocabulary
 
@@ -88,9 +124,9 @@ The pipeline is **composer → stream → target**; use these names consistently
   SSE). A medium's `update()` promise is the only "revision settled" signal. Targets never know what
   React is.
 - A **plugin** renders one source kind in one target (`ReactSourcePlugin`, `DomSourcePlugin`,
-  `ObsSourcePlugin`), with a create / update / dispose lifetime. Built-ins are plugins too.
-- **Transport** means only how bytes move (SSE, the OBS WebSocket `ObsTransport`). Do not use
-  "compositor", "runtime message", or "transport" for the stream itself.
+  `ObsSourcePlugin` in Rust), with a create / update / dispose lifetime. Built-ins are plugins too.
+- **Transport** means only how bytes move (SSE, the OBS WebSocket). Do not use "compositor",
+  "runtime message", or "transport" for the stream itself.
 
 ## Non-negotiable invariants
 
@@ -109,9 +145,9 @@ The pipeline is **composer → stream → target**; use these names consistently
   crossing the user→authoring or core→target boundary: compiled snapshots, cloned authoring inputs,
   and frame definitions. Do not freeze internal or same-process trusted data.
 - No string-indexed settings bags in core public APIs.
-- Lifecycles with concurrent concerns (composer, target kernel, OBS connection and convergence) are
-  XState v5 machines with async work in `fromPromise` / `fromCallback` actors. A lifecycle that is
-  one loop with one phase variable (the SSE reconnect in `stream/sse.ts`) stays a loop.
+- Lifecycles with concurrent concerns (composer, target kernel) are XState v5 machines with async
+  work in `fromPromise` / `fromCallback` actors. A lifecycle that is one loop with one phase
+  variable (the SSE reconnect in `stream/sse.ts`) stays a loop.
 - Errors at authoring boundaries become deterministic diagnostics where possible.
 - Add or update behavior tests with implementation changes, but prioritize the correct abstraction
   over test-shaped production APIs.

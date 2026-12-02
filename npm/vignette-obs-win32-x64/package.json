@@ -1,0 +1,23 @@
+{
+  "name": "@strangecyan/vignette-obs-win32-x64",
+  "version": "3.1.1",
+  "description": "vignette-obs for win32 x64, run by @strangecyan/vignette.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/changesbyjames/vignette.git",
+    "directory": "npm/vignette-obs-win32-x64"
+  },
+  "os": [
+    "win32"
+  ],
+  "cpu": [
+    "x64"
+  ],
+  "files": [
+    "bin"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}

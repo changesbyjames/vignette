@@ -3,6 +3,7 @@
   "references": [
     { "path": "./packages/vignette" },
     { "path": "./packages/moq" },
+    { "path": "./packages/obs-conformance" },
     { "path": "./examples/simple" },
     { "path": "./examples/kitchen-sink" }
   ]

@@ -1,0 +1,75 @@
+[workspace]
+resolver = "3"
+members = [
+  "crates/vignette-obs",
+  "crates/vignette-target",
+  "crates/vignette-native",
+  "crates/vignette-native-process",
+  "crates/vignette-obs-cli",
+  "crates/vignette-obs-probe",
+  "packages/moq/obs-plugin",
+  "packages/moq/relay",
+  "packages/moq/native-plugin",
+  "xtask",
+]
+# vignette-native (and the native moq plugin) need FFmpeg's libraries and download CEF: build
+# them with `-p`.
+default-members = [
+  "crates/vignette-obs",
+  "crates/vignette-target",
+  "crates/vignette-native-process",
+  "crates/vignette-obs-cli",
+  "crates/vignette-obs-probe",
+  "packages/moq/obs-plugin",
+  "packages/moq/relay",
+  "xtask",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+repository = "https://github.com/changesbyjames/vignette"
+
+[workspace.dependencies]
+vignette-obs = { path = "crates/vignette-obs", version = "0.1.0" }
+vignette-native-process = { path = "crates/vignette-native-process", version = "0.1.0" }
+vignette-target = { path = "crates/vignette-target", version = "0.1.0", default-features = false }
+base64 = "0.22"
+bytes = "1"
+clap = { version = "4.6", features = ["derive"] }
+fastrand = "2"
+futures-util = { version = "0.3", default-features = false, features = ["std", "sink"] }
+hex = "0.4"
+indexmap = { version = "2", features = ["serde"] }
+regress = "0.10"
+reqwest = { version = "0.13", default-features = false, features = ["stream", "rustls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+sha2 = "0.10"
+thiserror = "2"
+tokio = { version = "1", features = [
+  "rt-multi-thread",
+  "macros",
+  "sync",
+  "time",
+  "net",
+  "fs",
+  "io-util",
+  "process",
+  "signal",
+  "io-std",
+] }
+tokio-tungstenite = { version = "0.30", features = ["rustls-tls-native-roots"] }
+tokio-util = "0.7"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+url = "2"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }

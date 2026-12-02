@@ -45,6 +45,10 @@
       "types": "./dist/obs/testing.d.ts",
       "default": "./dist/obs/testing.js"
     },
+    "./native": {
+      "types": "./dist/native/index.d.ts",
+      "default": "./dist/native/index.js"
+    },
     "./frame": {
       "types": "./dist/frame/index.d.ts",
       "default": "./dist/frame/index.js"
@@ -73,15 +77,23 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --root ../.. packages/vignette",
     "publish:check": "pnpm publish --dry-run --no-git-checks",
-    "vendor:yoga": "node scripts/vendor-yoga.mjs"
+    "vendor:yoga": "node scripts/vendor-yoga.mjs",
+    "schema": "node scripts/export-stream-schema.mjs",
+    "planner-fixtures": "node scripts/planner-fixtures/record.mjs"
   },
   "dependencies": {
-    "obs-websocket-js": "5.0.8",
     "react-reconciler": "0.33.0",
     "tinyglobby": "0.2.17",
     "xstate": "5.33.3",
     "yoga-layout": "3.2.1",
     "zod": "4.6.5"
+  },
+  "optionalDependencies": {
+    "@strangecyan/vignette-obs-darwin-arm64": "workspace:*",
+    "@strangecyan/vignette-obs-darwin-x64": "workspace:*",
+    "@strangecyan/vignette-obs-linux-x64": "workspace:*",
+    "@strangecyan/vignette-obs-linux-arm64": "workspace:*",
+    "@strangecyan/vignette-obs-win32-x64": "workspace:*"
   },
   "peerDependencies": {
     "@tanstack/react-query": "^5.100.0",

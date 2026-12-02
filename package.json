@@ -12,19 +12,24 @@
     "node": ">=22.18.0"
   },
   "scripts": {
-    "build": "tsc -b && pnpm --filter @vignette/kitchen-sink build:app",
+    "build": "node scripts/native-packages.mjs build && tsc -b && pnpm --filter @vignette/kitchen-sink build:app",
     "clean": "tsc -b --clean && pnpm -r --if-present clean",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "vitest run",
     "test:e2e": "playwright test examples/kitchen-sink/tests/dom.spec.ts",
     "test:obs-integration": "playwright test examples/kitchen-sink/tests/obs-integration.spec.ts",
+    "test:obs-conformance": "cargo build --release -p vignette-obs-probe && pnpm --filter @vignette/obs-conformance check",
+    "test:obs-conformance:rust": "node scripts/native-packages.mjs build && cargo build --release -p vignette-obs-probe && pnpm --filter @vignette/obs-conformance check:rust",
+    "rust:check": "cargo fmt --all --check && cargo clippy --all-targets --all-features -- -D warnings && cargo test && cargo xtask codegen --check && node packages/vignette/scripts/export-stream-schema.mjs --check",
     "test:watch": "vitest",
     "lint": "oxlint",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "publish:check": "node scripts/check-docs.mjs && node scripts/check-npm-package.mjs",
     "publish:npm": "node scripts/publish-npm-package.mjs",
-    "ready": "pnpm build && pnpm typecheck && pnpm test && pnpm lint && pnpm format:check && pnpm publish:check && pnpm test:e2e"
+    "ready": "pnpm build && pnpm typecheck && pnpm test && pnpm lint && pnpm format:check && pnpm publish:check && pnpm test:e2e",
+    "build:native": "node scripts/native-packages.mjs build",
+    "dist:native": "node scripts/native-dist.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.61.1",

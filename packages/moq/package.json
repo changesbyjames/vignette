@@ -46,6 +46,13 @@
     "@moq/watch": "0.3.0",
     "zod": "4.6.5"
   },
+  "optionalDependencies": {
+    "@strangecyan/vignette-moq-obs-darwin-arm64": "workspace:*",
+    "@strangecyan/vignette-moq-obs-darwin-x64": "workspace:*",
+    "@strangecyan/vignette-moq-obs-linux-x64": "workspace:*",
+    "@strangecyan/vignette-moq-obs-linux-arm64": "workspace:*",
+    "@strangecyan/vignette-moq-obs-win32-x64": "workspace:*"
+  },
   "peerDependencies": {
     "react": "^19.2.0",
     "@strangecyan/vignette": "^3.1.1"
