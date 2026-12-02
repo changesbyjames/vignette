@@ -9,6 +9,7 @@ pub mod assets;
 pub mod serve;
 pub mod status;
 pub mod stream;
+pub mod text_page;
 
 pub use status::TargetStatus;
 
