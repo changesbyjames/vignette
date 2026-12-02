@@ -3,6 +3,7 @@
 //! linking the runtime (FFmpeg, Chromium, wgpu) into that program.
 //!
 //! - [`process`]: [`NativeProcess`], the runtime as a supervised child process.
+//! - [`plugin`]: source plugins for the runtime, as their own executables ([`plugin::serve`]).
 //! - [`protocol`]: the control protocol the runtime speaks with `--control`, and its configuration
 //!   and statistics types.
 //!
@@ -19,6 +20,7 @@
 //! # }
 //! ```
 
+pub mod plugin;
 pub mod process;
 pub mod protocol;
 

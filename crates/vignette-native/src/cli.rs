@@ -65,6 +65,10 @@ struct Args {
     /// Write no status line to stderr (warnings and errors still go there).
     #[arg(long)]
     quiet: bool,
+    /// A source plugin executable (`vignette_native_process::plugin::serve`), for the kinds it
+    /// renders; repeat for more. Later plugins win per kind.
+    #[arg(long = "source", value_name = "EXECUTABLE")]
+    sources: Vec<PathBuf>,
     /// Do not start Chromium: `browser`, `frame` and `text` sources fail.
     #[arg(long = "no-web")]
     no_web: bool,
@@ -243,6 +247,12 @@ async fn run(
     }
     for plugin in plugins {
         builder = builder.plugin_arc(plugin);
+    }
+    for path in &args.sources {
+        let spawned = crate::process_plugin::ProcessPlugin::spawn(path).await.map_err(|error| error.to_string())?;
+        for plugin in spawned {
+            builder = builder.plugin_arc(plugin);
+        }
     }
     #[cfg(feature = "web")]
     if let Some(web) = web {

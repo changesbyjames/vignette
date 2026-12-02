@@ -306,6 +306,9 @@ impl Medium for NativeMedium {
         Box::pin(async move {
             self.shared.publish(RenderState::default());
             self.stop_pipeline();
+            for plugin in &self.config.plugins {
+                plugin.shutdown().await;
+            }
         })
     }
 }

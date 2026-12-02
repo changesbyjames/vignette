@@ -39,6 +39,11 @@ pub trait SourcePlugin: Send + Sync {
         source: Source,
         context: SourceContext,
     ) -> BoxFuture<'_, Result<Box<dyn SourceHandle>, PluginError>>;
+
+    /// Runs once when the runtime shuts down, after every handle was disposed.
+    fn shutdown(&self) -> BoxFuture<'_, ()> {
+        Box::pin(async {})
+    }
 }
 
 /// One source, rendered.
@@ -93,6 +98,11 @@ impl SourceContext {
     /// The show's canvas.
     pub fn canvas(&self) -> &Canvas {
         &self.host.canvas
+    }
+
+    /// The show's ID.
+    pub fn show(&self) -> &str {
+        &self.host.show
     }
 
     /// Where the source's pictures go.

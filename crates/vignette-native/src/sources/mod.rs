@@ -28,6 +28,15 @@ pub fn builtins() -> Vec<Arc<dyn SourcePlugin>> {
     plugins
 }
 
+/// What a process plugin's source can be rendered as: every built-in kind, and the inputs `live`
+/// (a stream played live) and `file` (a local media file), which no show places.
+pub fn inputs() -> Vec<Arc<dyn SourcePlugin>> {
+    let mut inputs = builtins();
+    inputs.push(Arc::new(media::LivePlugin));
+    inputs.push(Arc::new(media::FilePlugin));
+    inputs
+}
+
 /// `#rrggbb` or `#rrggbbaa` as straight-alpha RGBA bytes.
 pub(crate) fn parse_hex_color(value: &str) -> Option<[u8; 4]> {
     let hex = value.strip_prefix('#')?;

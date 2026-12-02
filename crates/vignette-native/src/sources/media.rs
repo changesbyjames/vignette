@@ -80,3 +80,116 @@ impl SourceHandle for MediaHandle {
         Box::pin(self.player.stop())
     }
 }
+
+/// `live`, an input for process plugins: a stream FFmpeg reads (`url`), played live and opened
+/// again whenever it ends or fails; `video: false` plays only its sound.
+pub(crate) struct LivePlugin;
+
+#[derive(Deserialize, PartialEq, Clone)]
+struct LiveProps {
+    url: String,
+    #[serde(default = "yes")]
+    video: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+struct LiveHandle {
+    props: LiveProps,
+    player: Player,
+}
+
+impl SourcePlugin for LivePlugin {
+    fn kind(&self) -> &str {
+        "live"
+    }
+
+    fn create(
+        &self,
+        source: Source,
+        context: SourceContext,
+    ) -> BoxFuture<'_, Result<Box<dyn SourceHandle>, PluginError>> {
+        Box::pin(async move {
+            let props: LiveProps = props(&source)?;
+            let player = Player::live(&props.url, props.video, &context)?;
+            Ok(Box::new(LiveHandle { props, player }) as Box<dyn SourceHandle>)
+        })
+    }
+}
+
+impl SourceHandle for LiveHandle {
+    fn update(&mut self, source: Source) -> BoxFuture<'_, Result<Updated, PluginError>> {
+        Box::pin(async move {
+            let props: LiveProps = props(&source)?;
+            Ok(if props == self.props { Updated::Applied } else { Updated::Recreate })
+        })
+    }
+
+    fn event(&mut self, event: &ShowEvent) {
+        if event.kind.as_str() == "media:restart" {
+            self.player.restart();
+        }
+    }
+
+    fn dispose(self: Box<Self>) -> BoxFuture<'static, ()> {
+        Box::pin(self.player.stop())
+    }
+}
+
+/// `file`, an input for process plugins: a local media file (`path`), played once or looping
+/// (`loop`); `video: false` plays only its sound. `media:restart` plays it from the start.
+pub(crate) struct FilePlugin;
+
+#[derive(Deserialize, PartialEq, Clone)]
+struct FileProps {
+    path: std::path::PathBuf,
+    #[serde(default)]
+    r#loop: bool,
+    #[serde(default = "yes")]
+    video: bool,
+}
+
+struct FileHandle {
+    props: FileProps,
+    player: Player,
+}
+
+impl SourcePlugin for FilePlugin {
+    fn kind(&self) -> &str {
+        "file"
+    }
+
+    fn create(
+        &self,
+        source: Source,
+        context: SourceContext,
+    ) -> BoxFuture<'_, Result<Box<dyn SourceHandle>, PluginError>> {
+        Box::pin(async move {
+            let props: FileProps = props(&source)?;
+            let options = FileOptions { looping: props.r#loop, video: props.video };
+            let player = Player::file(&props.path, options, &context)?;
+            Ok(Box::new(FileHandle { props, player }) as Box<dyn SourceHandle>)
+        })
+    }
+}
+
+impl SourceHandle for FileHandle {
+    fn update(&mut self, source: Source) -> BoxFuture<'_, Result<Updated, PluginError>> {
+        Box::pin(async move {
+            let props: FileProps = props(&source)?;
+            Ok(if props == self.props { Updated::Applied } else { Updated::Recreate })
+        })
+    }
+
+    fn event(&mut self, event: &ShowEvent) {
+        if event.kind.as_str() == "media:restart" {
+            self.player.restart();
+        }
+    }
+
+    fn dispose(self: Box<Self>) -> BoxFuture<'static, ()> {
+        Box::pin(self.player.stop())
+    }
+}

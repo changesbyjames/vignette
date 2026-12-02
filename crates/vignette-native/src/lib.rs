@@ -29,6 +29,7 @@ mod output;
 mod pipeline;
 pub mod plugin;
 pub mod preview;
+pub mod process_plugin;
 pub mod sources;
 mod state;
 mod stats;
