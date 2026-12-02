@@ -21,6 +21,8 @@ on:
   push:
     branches:
       - main
+      # Temporary: validates the workflow before it reaches main (workflow_dispatch needs it there).
+      - changebyjames/native-runtime
     paths:
       - crates/vignette-native/**
       - crates/vignette-target/**
