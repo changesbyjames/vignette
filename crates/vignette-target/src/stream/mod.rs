@@ -278,6 +278,24 @@ mod tests {
         assert_eq!(retry.delay(10), Duration::from_secs(10));
     }
 
+    /// Numbers read as JavaScript wrote them: correctly rounded, so a value the composer wrote in
+    /// its shortest form is the same `f64` here (the text page prints numbers as JavaScript does).
+    /// Without serde_json's `float_roundtrip`, some came back one ulp off, even its own output.
+    #[test]
+    fn numbers_round_trip_exactly() {
+        for value in [
+            1.777_777_777_777_778_2e86_f64,
+            0.300_000_000_000_000_04,
+            1.920_333_323_333_333_7e102,
+            5e-324,
+            1.7976931348623157e308,
+        ] {
+            let text = serde_json::to_string(&value).expect("a number encodes");
+            let parsed: f64 = serde_json::from_str(&text).expect("a number decodes");
+            assert_eq!(parsed.to_bits(), value.to_bits(), "{text}");
+        }
+    }
+
     #[test]
     fn decodes_the_three_sse_events() {
         let setup = SseRecord {

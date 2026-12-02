@@ -43,7 +43,7 @@ indexmap = { version = "2", features = ["serde"] }
 regress = "0.10"
 reqwest = { version = "0.13", default-features = false, features = ["stream", "rustls"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["preserve_order"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 sha2 = "0.10"
 thiserror = "2"
 tokio = { version = "1", features = [

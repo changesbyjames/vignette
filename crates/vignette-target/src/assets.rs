@@ -99,10 +99,14 @@ impl AssetStore {
         Ok(())
     }
 
-    /// Deletes every stored file whose hash is not among `keep`.
+    /// Deletes every stored file whose hash is not among `keep`, nor in the manifest the newest
+    /// [`ensure`](Self::ensure) stores: an eviction that runs late, after another setup's assets were
+    /// ensured, must not delete them.
     pub async fn evict(&self, keep: &[AssetEntry]) {
-        let keep: Vec<String> = keep.iter().map(|entry| entry.hash.to_string()).collect();
         let gone: Vec<PathBuf> = {
+            let names = self.names.lock().expect("asset names");
+            let keep: Vec<String> =
+                keep.iter().map(|entry| entry.hash.to_string()).chain(names.values().cloned()).collect();
             let mut stored = self.stored.lock().expect("stored assets");
             let gone = stored.iter().filter(|(hash, _)| !keep.contains(hash)).map(|(_, path)| path.clone()).collect();
             stored.retain(|hash, _| keep.contains(hash));
@@ -132,10 +136,26 @@ fn verify(hash: &str, bytes: &[u8]) -> bool {
     actual == hash
 }
 
+/// How long an asset download may wait to connect, and between reads, before it fails: a server
+/// that stalls would otherwise hold the setup (and every update after it) for good.
+#[cfg(feature = "sse")]
+const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+#[cfg(feature = "sse")]
+const READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// Downloads assets from `serve.assets` + name.
 #[cfg(feature = "sse")]
 pub fn serve_fetcher(base: Option<String>) -> AssetFetcher {
-    let client = reqwest::Client::new();
+    serve_fetcher_with(base, CONNECT_TIMEOUT, READ_TIMEOUT)
+}
+
+#[cfg(feature = "sse")]
+fn serve_fetcher_with(base: Option<String>, connect: std::time::Duration, read: std::time::Duration) -> AssetFetcher {
+    let client = reqwest::Client::builder()
+        .connect_timeout(connect)
+        .read_timeout(read)
+        .build()
+        .unwrap_or_else(|_| reqwest::Client::new());
     Arc::new(move |entry: AssetEntry| {
         let client = client.clone();
         let base = base.clone();
@@ -158,4 +178,74 @@ pub fn serve_fetcher(base: Option<String>) -> AssetFetcher {
             response.bytes().await.map(|bytes| bytes.to_vec()).map_err(|error| error.to_string())
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+    use std::time::Duration;
+
+    use super::*;
+
+    fn entry(name: &str, bytes: &[u8]) -> AssetEntry {
+        let hash = format!("sha256-{}", base64::engine::general_purpose::STANDARD.encode(Sha256::digest(bytes)));
+        serde_json::from_value(serde_json::json!({ "name": name, "hash": hash })).expect("an asset entry")
+    }
+
+    fn fetcher(files: HashMap<String, Vec<u8>>) -> AssetFetcher {
+        Arc::new(move |entry: AssetEntry| {
+            let bytes = files.get(entry.name.as_str()).cloned();
+            Box::pin(async move { bytes.ok_or_else(|| "missing".to_owned()) })
+        })
+    }
+
+    /// The native engine evicts what one setup does not list after ensuring its assets, in a task
+    /// of its own. When that task ran after the next setup's assets were ensured, it deleted them.
+    #[tokio::test]
+    async fn a_late_eviction_keeps_the_newest_manifest() {
+        let dir = std::env::temp_dir().join(format!("vignette-assets-{}", std::process::id()));
+        let store = Arc::new(AssetStore::new(dir.clone()));
+        let first = vec![entry("a.png", b"first")];
+        let second = vec![entry("b.png", b"second")];
+        let files = HashMap::from([("a.png".to_owned(), b"first".to_vec()), ("b.png".to_owned(), b"second".to_vec())]);
+        store.ensure(&first, fetcher(files.clone()), |_, _| {}).await.expect("first");
+        store.ensure(&second, fetcher(files), |_, _| {}).await.expect("second");
+        // The first setup's eviction, late.
+        store.evict(&first).await;
+        let path = store.resolve("b.png").expect("b.png resolves");
+        assert!(path.exists(), "the newest setup's asset was deleted");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A server that accepts and then says nothing fails the download after the read timeout,
+    /// rather than holding the setup for good.
+    #[cfg(feature = "sse")]
+    #[tokio::test]
+    async fn a_stalled_server_fails_the_download() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("a listener");
+        let base = format!("http://{}/", listener.local_addr().expect("an address"));
+        let held = tokio::spawn(async move {
+            let mut connections = Vec::new();
+            while let Ok((connection, _)) = listener.accept().await {
+                connections.push(connection);
+            }
+        });
+        let fetch = serve_fetcher_with(Some(base), Duration::from_secs(2), Duration::from_millis(300));
+        let started = std::time::Instant::now();
+        let result = tokio::time::timeout(Duration::from_secs(10), fetch(entry("a.png", b"x"))).await;
+        assert!(matches!(result, Ok(Err(_))), "{result:?}");
+        assert!(started.elapsed() < Duration::from_secs(5));
+        held.abort();
+    }
+
+    /// Whatever an asset is called, its file stays in the store's directory.
+    #[test]
+    fn file_names_stay_in_the_directory() {
+        for name in ["../../etc/passwd", "a/../../b.png", "..", "x.png/..", "C:\\evil.exe", "a.b\\..\\..\\c"] {
+            let file = file_name(&entry(name, b"x"));
+            assert!(!file.contains('/') && file != ".." && !file.is_empty(), "{name:?} became {file:?}");
+            #[cfg(windows)]
+            assert!(!file.contains('\\'), "{name:?} became {file:?}");
+        }
+    }
 }
