@@ -113,6 +113,9 @@ pub(crate) static PRESENTED: AtomicU64 = AtomicU64::new(0);
 #[derive(Debug, Default)]
 pub(crate) struct VideoSlot {
     latest: Mutex<(u64, Option<Arc<VideoFrame>>)>,
+    /// Which handle may present: each new handle of the source takes the next epoch, so a replaced
+    /// or disposed handle's late frames are dropped.
+    epoch: AtomicU64,
 }
 
 impl VideoSlot {
@@ -126,23 +129,45 @@ impl VideoSlot {
         let generation = NEXT_GENERATION.fetch_add(1, Ordering::Relaxed);
         *self.latest.lock().expect("video slot") = (generation, frame.map(Arc::new));
     }
+
+    /// Ends the current epoch: what any earlier output presents is dropped from now on.
+    fn next_epoch(&self) -> u64 {
+        self.epoch.fetch_add(1, Ordering::AcqRel) + 1
+    }
 }
 
 /// Where a source's handle presents its pictures. Cloning shares the slot.
 #[derive(Debug, Clone, Default)]
 pub struct VideoOutput {
     pub(crate) slot: Arc<VideoSlot>,
+    epoch: u64,
 }
 
 impl VideoOutput {
-    /// Shows `frame` from the next composited frame on, until another is presented.
+    /// Shows `frame` from the next composited frame on, until another is presented. Ignored once
+    /// the handle this output was given to is replaced or disposed.
     pub fn present(&self, frame: VideoFrame) {
-        PRESENTED.fetch_add(1, Ordering::Relaxed);
-        self.slot.set(Some(frame));
+        if self.current() {
+            PRESENTED.fetch_add(1, Ordering::Relaxed);
+            self.slot.set(Some(frame));
+        }
     }
 
     /// Shows nothing, until a frame is presented.
     pub fn clear(&self) {
+        if self.current() {
+            self.slot.set(None);
+        }
+    }
+
+    fn current(&self) -> bool {
+        self.slot.epoch.load(Ordering::Acquire) == self.epoch
+    }
+
+    /// The same slot for a new handle: from now on only the returned output presents. Cleared.
+    pub(crate) fn renew(&self) -> Self {
+        let epoch = self.slot.next_epoch();
         self.slot.set(None);
+        Self { slot: Arc::clone(&self.slot), epoch }
     }
 }

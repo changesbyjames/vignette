@@ -6,6 +6,7 @@ use std::future::Future;
 use std::pin::Pin;
 
 pub mod assets;
+pub mod kernel;
 pub mod serve;
 pub mod status;
 pub mod stream;

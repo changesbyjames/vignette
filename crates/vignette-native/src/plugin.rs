@@ -24,14 +24,8 @@ impl PluginError {
     }
 }
 
-/// What a handle did with new props.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Updated {
-    /// The handle took the new props.
-    Applied,
-    /// The handle cannot take them: the runtime disposes it and creates a new one.
-    Recreate,
-}
+/// What a handle did with new props: the kernel's ([`vignette_target::kernel::Updated`]).
+pub use vignette_target::kernel::Updated;
 
 /// Renders one source kind.
 pub trait SourcePlugin: Send + Sync {

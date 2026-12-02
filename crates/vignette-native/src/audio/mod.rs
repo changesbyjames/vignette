@@ -35,6 +35,8 @@ struct Ring {
 #[derive(Debug, Default)]
 pub(crate) struct AudioRing {
     ring: Mutex<Ring>,
+    /// Which handle may push: as [`crate::VideoOutput`]'s epoch.
+    epoch: std::sync::atomic::AtomicU64,
 }
 
 impl AudioRing {
@@ -64,13 +66,14 @@ impl AudioRing {
 #[derive(Debug, Clone, Default)]
 pub struct AudioOutput {
     pub(crate) ring: Arc<AudioRing>,
+    epoch: u64,
 }
 
 impl AudioOutput {
     /// Queues interleaved samples with `channels` channels at `rate` Hz. Mono is played on both
     /// sides; channels past the second are dropped. The mixer plays them in the order pushed.
     pub fn push_interleaved(&self, samples: &[f32], channels: usize, rate: u32) {
-        if channels == 0 || rate == 0 {
+        if channels == 0 || rate == 0 || !self.current() {
             return;
         }
         let stereo = samples.chunks_exact(channels).map(|frame| match frame {
@@ -101,8 +104,23 @@ impl AudioOutput {
         self.push_interleaved(&interleaved, planes.len(), rate);
     }
 
+    fn current(&self) -> bool {
+        self.ring.epoch.load(std::sync::atomic::Ordering::Acquire) == self.epoch
+    }
+
+    /// The same buffer for a new handle: from now on only the returned output pushes. Emptied.
+    pub(crate) fn renew(&self) -> Self {
+        let epoch = self.ring.epoch.fetch_add(1, std::sync::atomic::Ordering::AcqRel) + 1;
+        let renewed = Self { ring: Arc::clone(&self.ring), epoch };
+        renewed.clear();
+        renewed
+    }
+
     /// Drops everything queued, as when playback restarts.
     pub fn clear(&self) {
+        if !self.current() {
+            return;
+        }
         let mut ring = self.ring.ring.lock().expect("audio ring");
         ring.frames.clear();
         ring.playing = false;

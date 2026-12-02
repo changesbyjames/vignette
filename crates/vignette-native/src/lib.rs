@@ -18,9 +18,9 @@
 mod audio;
 pub mod cli;
 mod compositor;
-mod engine;
 mod gpu;
 pub mod media;
+mod medium;
 mod output;
 mod pipeline;
 pub mod plugin;
@@ -35,8 +35,10 @@ pub mod web;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use tokio::sync::{mpsc, oneshot, watch};
+use tokio::sync::watch;
 use vignette_target::TargetStatus;
+use vignette_target::assets::AssetStore;
+use vignette_target::kernel::{Kernel, KernelOptions};
 use vignette_target::stream::MessageStream;
 
 pub use audio::{AudioOutput, BLOCK_FRAMES, SAMPLE_RATE};
@@ -45,7 +47,7 @@ pub use output::OutputOptions;
 pub use plugin::{PluginError, SourceContext, SourceHandle, SourcePlugin, Updated};
 pub use video::{CpuFrame, PixelFormat, VideoFrame, VideoOutput, YuvFrame, YuvMatrix};
 
-use engine::{Command, Config, Engine};
+use medium::{Config, NativeMedium};
 
 /// Builds a [`NativeRuntime`].
 #[derive(Default)]
@@ -130,21 +132,20 @@ impl NativeRuntimeBuilder {
         let mut plugins = if self.builtins { sources::builtins() } else { Vec::new() };
         plugins.extend(self.plugins);
         let dir = self.dir.unwrap_or_else(default_dir);
-        let (status, status_receiver) = watch::channel(TargetStatus::default());
-        let (commands, receiver) = mpsc::channel(8);
-        let config = Config {
+        let assets = Arc::new(AssetStore::new(dir.join("assets")));
+        let medium = NativeMedium::new(Config {
             plugins,
             gpu,
             dir,
+            assets: Arc::clone(&assets),
             output: self.output,
             preview: self.preview,
             stats: self.stats,
             #[cfg(feature = "web")]
             web: self.web,
-        };
-        let engine = Engine::new(config, status);
-        tokio::spawn(engine.run(receiver));
-        Ok(NativeRuntime { commands, status: status_receiver })
+        });
+        let kernel = Kernel::start(Arc::new(medium), KernelOptions { assets, fetch: None, kinds: None });
+        Ok(NativeRuntime { kernel, following: std::sync::Mutex::new(None) })
     }
 }
 
@@ -168,8 +169,8 @@ pub fn default_dir() -> PathBuf {
 
 /// The running runtime.
 pub struct NativeRuntime {
-    commands: mpsc::Sender<Command>,
-    status: watch::Receiver<TargetStatus>,
+    kernel: Kernel<NativeMedium>,
+    following: std::sync::Mutex<Option<u64>>,
 }
 
 impl NativeRuntime {
@@ -180,19 +181,19 @@ impl NativeRuntime {
 
     /// Follows `stream`, in place of any stream followed before.
     pub fn follow(&self, stream: MessageStream) {
-        let _ = self.commands.try_send(Command::Follow(stream));
+        let id = self.kernel.follow(stream);
+        if let Some(previous) = self.following.lock().expect("following").replace(id) {
+            self.kernel.unfollow(previous);
+        }
     }
 
     /// The runtime's status, as it changes.
     pub fn watch_status(&self) -> watch::Receiver<TargetStatus> {
-        self.status.clone()
+        self.kernel.status()
     }
 
     /// Disposes every source, then finishes the output.
     pub async fn shutdown(self) {
-        let (done, finished) = oneshot::channel();
-        if self.commands.send(Command::Shutdown(done)).await.is_ok() {
-            let _ = finished.await;
-        }
+        self.kernel.dispose().await;
     }
 }

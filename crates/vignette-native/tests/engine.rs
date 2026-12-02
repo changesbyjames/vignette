@@ -1,4 +1,4 @@
-//! The engine under random streams and random plugin timing: sources created, updated,
+//! The native runtime (the kernel and its medium) under random streams and random plugin timing: sources created, updated,
 //! recreated, failing, removed and changing kind; scene switches; events; new setups; all arriving
 //! with random gaps, so updates coalesce and plugin work overlaps differently each case. After the
 //! stream settles, and after shutdown, the handles' histories must be consistent.
@@ -290,6 +290,10 @@ async fn send(
                 }
                 sender.send(message(setup(&show))).await.ok()?;
                 setups_after.push(updates.len());
+                // The same show's setup is a reconnect, which replays the latest update.
+                if let (false, Some((sources, scene_b))) = (*new_show, &current) {
+                    sender.send(message(snapshot(&show, revision, sources, *scene_b))).await.ok()?;
+                }
             }
         }
     }
@@ -310,9 +314,18 @@ async fn send(
 }
 
 async fn settled(status: &mut tokio::sync::watch::Receiver<TargetStatus>, revision: i64) -> TargetStatus {
-    let wait = status
-        .wait_for(|status| status.revision.settled == Some(revision) && status.revision.desired == Some(revision));
-    tokio::time::timeout(Duration::from_secs(30), wait).await.expect("the stream settles").expect("status").clone()
+    let wait = status.wait_for(|status| {
+        status.revision.settled == Some(revision)
+            && status.revision.desired == Some(revision)
+            && status.phase == vignette_target::status::Phase::Settled
+            && status.sources.values().all(|source| *source != SourceStatus::Preparing)
+    });
+    let result =
+        tokio::time::timeout(Duration::from_secs(5), wait).await.map(|settled| settled.map(|status| status.clone()));
+    match result {
+        Ok(settled) => settled.expect("status"),
+        Err(_) => panic!("the stream did not settle at revision {revision}: {:?}", *status.borrow()),
+    }
 }
 
 /// Each handle's source, where in the log it was disposed, and what it was last told of being shown.
