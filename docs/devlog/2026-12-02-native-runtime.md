@@ -81,3 +81,19 @@ Running log of [plan 019](../../plans/019-native-runtime.md). Newest entries at 
 - **The kitchen sink renders as OBS renders it**: the clock and label frames, the cards and their
   highlight, the rotated swatches, the logo, the scene switch and the Nunito headline, at 60 fps.
   Only the shared MoQ broadcast is missing: there is no native `moq` plugin yet.
+
+## 4. Plugins: MoQ as the worked example
+
+- The FFmpeg player is now public (`vignette_native::media::Player`), the building block a plugin
+  plays anything with: a file (looping, restarting, holding its last picture) or a live URL that
+  reconnects whenever it ends or fails.
+- The command line is a library too: `vignette_native::cli::main_with(plugins)`, as
+  `vignette_obs_cli::main_with` is. `vignette-native-bundle <executable>` bundles any such build.
+- The MoQ relay (the supervised `moq` CLI serving a broadcast as local RTMP) moved from the OBS
+  plugin into `packages/moq/relay` (`vignette-moq-relay`), unchanged down to its stderr line; the
+  OBS plugin and the new native one share it.
+- **`packages/moq/native-plugin`** (`vignette-moq-native`) is the native `moq` plugin: a relay on a
+  free port and a live `Player` on its RTMP. `disableWhenHidden` drops the player while hidden,
+  which ends the relay's subscription. `vignette-native-moq` is the runtime with it linked in.
+- With it the kitchen sink is complete: the shared broadcast plays in both scenes, about 8 s after
+  start (the relay's connection and FFmpeg's probe of the stream), as it does in OBS.

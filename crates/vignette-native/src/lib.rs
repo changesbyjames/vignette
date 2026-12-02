@@ -16,9 +16,11 @@
 //! plugins too.
 
 mod audio;
+pub mod cli;
 mod compositor;
 mod engine;
 mod gpu;
+pub mod media;
 mod output;
 mod pipeline;
 pub mod plugin;
