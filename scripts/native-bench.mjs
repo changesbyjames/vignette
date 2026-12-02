@@ -430,10 +430,17 @@ function summarize(spec, window, extra) {
     encodedFps: average("encodedFps"),
     encodeMs: average("encodeMs"),
     encodeMaxMs: longest("encodeMaxMs"),
-    videoDropped: sum("videoDropped"),
+    videoDropped: sum("droppedFrames"),
     audioDropped: sum("audioDropped"),
     audioLateBlocks: sum("audioLateBlocks"),
-    sourceFps: round(average("sourceFramesPerSecond") / (spec.kind === "mixed" ? 1 : spec.count)),
+    // Each line's per-source frame rates, summed: what every source presented a second.
+    sourceFps: round(
+      mean(
+        window.map((line) =>
+          Object.values(line.sources ?? {}).reduce((total, source) => total + source.fps, 0),
+        ),
+      ) / (spec.kind === "mixed" ? 1 : spec.count),
+    ),
     items: window.at(-1)?.items ?? null,
     audible: window.at(-1)?.audible ?? null,
     ...extra,

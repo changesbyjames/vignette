@@ -5,10 +5,13 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
+use indexmap::IndexMap;
 use tokio::sync::watch;
+use vignette_native_process::protocol::{OutputState, ProgramConfig, SourceStats, StatsReport};
 use vignette_target::BoxFuture;
 use vignette_target::assets::AssetStore;
 use vignette_target::kernel::{self, KernelHandle, Medium, Updated};
@@ -17,11 +20,12 @@ use vignette_target::stream::{SetupMessage, ShowEvent, Snapshot, Source};
 
 use crate::audio::AudioOutput;
 use crate::gpu::Gpu;
-use crate::output::OutputOptions;
+use crate::output::Board;
 use crate::pipeline::Pipeline;
 use crate::plugin::{Host, SourceContext, SourceHandle, SourcePlugin};
 use crate::preview::PreviewSink;
 use crate::state::{AudioInput, RenderItem, RenderState, Shared};
+use crate::stats::{Reporting, SourceCounter};
 use crate::video::VideoOutput;
 
 /// How long a render waits for a composited frame to show it.
@@ -32,7 +36,7 @@ pub(crate) struct Config {
     pub(crate) gpu: Gpu,
     pub(crate) dir: PathBuf,
     pub(crate) assets: Arc<AssetStore>,
-    pub(crate) output: Option<OutputOptions>,
+    pub(crate) program: ProgramConfig,
     pub(crate) preview: Option<PreviewSink>,
     pub(crate) stats: Option<Duration>,
     #[cfg(feature = "web")]
@@ -41,7 +45,7 @@ pub(crate) struct Config {
 
 /// One source's outputs, kept while the show has the source.
 #[derive(Clone)]
-struct Outputs {
+struct SourceOutputs {
     video: VideoOutput,
     audio: AudioOutput,
 }
@@ -53,31 +57,112 @@ pub(crate) struct NativeMedium {
     connection: watch::Sender<Option<Connection>>,
     pipeline: Mutex<Option<Pipeline>>,
     host: RwLock<Option<Arc<Host>>>,
-    outputs: Mutex<HashMap<String, Outputs>>,
+    outputs: Arc<Mutex<HashMap<String, SourceOutputs>>>,
+    /// How the program is encoded and where it goes.
+    program: Mutex<ProgramConfig>,
+    board: Arc<Board>,
+    reporting: Arc<Reporting>,
 }
 
 impl NativeMedium {
     pub(crate) fn new(config: Config) -> Self {
         let plugins = config.plugins.iter().map(|plugin| (plugin.kind().to_owned(), Arc::clone(plugin))).collect();
+        let connection = watch::Sender::new(None);
+        let outputs: Arc<Mutex<HashMap<String, SourceOutputs>>> = Arc::default();
+        let interval = config.stats.map_or(0, |interval| u64::try_from(interval.as_millis()).unwrap_or(u64::MAX));
+        let reporting = Arc::new(Reporting {
+            interval_ms: AtomicU64::new(interval),
+            reports: watch::Sender::new(None),
+            sources: source_counter(Arc::clone(&outputs)),
+        });
         Self {
             plugins,
+            program: Mutex::new(config.program.clone()),
             config,
             shared: Shared::new(),
-            connection: watch::Sender::new(None),
+            board: Board::new(connection.clone()),
+            connection,
             pipeline: Mutex::new(None),
             host: RwLock::new(None),
-            outputs: Mutex::new(HashMap::new()),
+            outputs,
+            reporting,
         }
     }
 
-    fn outputs(&self, id: &str) -> Outputs {
+    fn outputs(&self, id: &str) -> SourceOutputs {
         let gpu = &self.config.gpu;
         self.outputs
             .lock()
             .expect("outputs")
             .entry(id.to_owned())
-            .or_insert_with(|| Outputs { video: VideoOutput::new(gpu.clone()), audio: AudioOutput::default() })
+            .or_insert_with(|| SourceOutputs { video: VideoOutput::new(gpu.clone()), audio: AudioOutput::default() })
             .clone()
+    }
+
+    /// Encodes and publishes as `config` says from now on. Another encoding starts the pipeline
+    /// again (the outputs reconnect); other outputs only open and close outputs.
+    pub(crate) fn configure(&self, config: ProgramConfig) {
+        let encoding_changed = {
+            let mut program = self.program.lock().expect("program");
+            let changed = program.encoding != config.encoding;
+            *program = config.clone();
+            changed
+        };
+        let running = self.pipeline.lock().expect("pipeline").is_some();
+        if !running {
+            return;
+        }
+        if encoding_changed {
+            let canvas = self.host.read().expect("host").as_ref().map(|host| host.canvas.clone());
+            if let Some(canvas) = canvas {
+                self.stop_pipeline();
+                self.start_pipeline(&canvas);
+            }
+        } else if let Some(pipeline) = self.pipeline.lock().expect("pipeline").as_ref() {
+            pipeline.set_outputs(&config.outputs);
+        }
+    }
+
+    /// The source kinds the plugins render, sorted.
+    pub(crate) fn kinds(&self) -> Vec<String> {
+        let mut kinds: Vec<String> = self.plugins.keys().cloned().collect();
+        kinds.sort();
+        kinds
+    }
+
+    pub(crate) fn gpu(&self) -> &Gpu {
+        &self.config.gpu
+    }
+
+    /// Every output's state, as it changes.
+    pub(crate) fn watch_outputs(&self) -> watch::Receiver<IndexMap<String, OutputState>> {
+        self.board.watch()
+    }
+
+    /// The statistics, every interval while one is set.
+    pub(crate) fn watch_stats(&self) -> watch::Receiver<Option<StatsReport>> {
+        self.reporting.reports.subscribe()
+    }
+
+    /// Reports statistics every `interval`; none stops.
+    pub(crate) fn report_every(&self, interval: Option<Duration>) {
+        let millis = interval.map_or(0, |interval| u64::try_from(interval.as_millis()).unwrap_or(u64::MAX).max(1));
+        self.reporting.interval_ms.store(millis, Ordering::Relaxed);
+    }
+
+    fn start_pipeline(&self, canvas: &vignette_target::stream::Canvas) {
+        let program = self.program.lock().expect("program").clone();
+        let pipeline = Pipeline::start(
+            &self.config.gpu,
+            &self.shared,
+            canvas,
+            program.encoding.as_ref(),
+            &self.board,
+            self.config.preview.clone(),
+            &self.reporting,
+        );
+        pipeline.set_outputs(&program.outputs);
+        *self.pipeline.lock().expect("pipeline") = Some(pipeline);
     }
 
     fn stop_pipeline(&self) {
@@ -140,15 +225,7 @@ impl Medium for NativeMedium {
         self.shared.publish(RenderState::default());
         if !same_canvas || self.pipeline.lock().expect("pipeline").is_none() {
             self.stop_pipeline();
-            *self.pipeline.lock().expect("pipeline") = Some(Pipeline::start(
-                &self.config.gpu,
-                &self.shared,
-                &setup.canvas,
-                self.config.output.clone(),
-                self.config.preview.clone(),
-                self.connection.clone(),
-                self.config.stats,
-            ));
+            self.start_pipeline(&setup.canvas);
         }
         *self.host.write().expect("host") = Some(Arc::new(Host {
             show: setup.id.clone(),
@@ -231,6 +308,23 @@ impl Medium for NativeMedium {
             self.stop_pipeline();
         })
     }
+}
+
+/// Counts each source's presented frames, as frames a second over an interval.
+fn source_counter(outputs: Arc<Mutex<HashMap<String, SourceOutputs>>>) -> SourceCounter {
+    Arc::new(move |seconds| {
+        let seconds = seconds.max(1e-3);
+        let outputs = outputs.lock().expect("outputs");
+        let mut counted: Vec<(String, SourceStats)> = outputs
+            .iter()
+            .map(|(id, outputs)| {
+                let frames = outputs.video.slot.presented.swap(0, Ordering::Relaxed);
+                (id.clone(), SourceStats { fps: crate::stats::round(frames as f64 / seconds) })
+            })
+            .collect();
+        counted.sort_by(|a, b| a.0.cmp(&b.0));
+        counted.into_iter().collect()
+    })
 }
 
 /// A plugin's handle, as the kernel drives it.

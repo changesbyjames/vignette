@@ -163,6 +163,8 @@ pub(crate) struct VideoSlot {
     epoch: AtomicU64,
     ring: Mutex<Ring>,
     warned: std::sync::atomic::AtomicBool,
+    /// Frames presented by the current handle, for the statistics.
+    pub(crate) presented: AtomicU64,
 }
 
 impl VideoSlot {
@@ -368,6 +370,7 @@ impl VideoOutput {
                 epoch: AtomicU64::new(0),
                 ring: Mutex::new(Ring::default()),
                 warned: std::sync::atomic::AtomicBool::new(false),
+                presented: AtomicU64::new(0),
             }),
             epoch: 0,
         }
@@ -380,6 +383,7 @@ impl VideoOutput {
             return;
         }
         PRESENTED.fetch_add(1, Ordering::Relaxed);
+        self.slot.presented.fetch_add(1, Ordering::Relaxed);
         if let VideoFrame::Texture { .. } = frame {
             // Already on the GPU: shown as it is.
             if let Some(surface) = self.slot.upload(frame) {

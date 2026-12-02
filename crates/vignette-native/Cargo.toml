@@ -54,6 +54,7 @@ thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+vignette-native-process.workspace = true
 vignette-target = { workspace = true, features = ["sse", "websocket-stream"] }
 wgpu = "30"
 

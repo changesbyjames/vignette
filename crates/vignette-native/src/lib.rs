@@ -5,9 +5,13 @@
 //!
 //! ```no_run
 //! # async fn example() -> Result<(), Box<dyn std::error::Error>> {
-//! use vignette_native::{NativeRuntime, OutputOptions};
+//! use vignette_native::{NativeRuntime, OutputConfig, OutputKind, ProgramConfig};
 //!
-//! let runtime = NativeRuntime::builder().output(OutputOptions::new("rtsp://127.0.0.1:8554/show")).build()?;
+//! let program = ProgramConfig {
+//!     encoding: None,
+//!     outputs: vec![OutputConfig { id: "show".into(), kind: OutputKind::Stream { url: "rtsp://127.0.0.1:8554/show".into() } }],
+//! };
+//! let runtime = NativeRuntime::builder().program(program).build()?;
 //! runtime.follow(vignette_target::stream::connect("http://localhost:4173/stream", Default::default())?);
 //! # Ok(()) }
 //! ```
@@ -43,9 +47,11 @@ use vignette_target::stream::MessageStream;
 
 pub use audio::{AudioOutput, BLOCK_FRAMES, SAMPLE_RATE};
 pub use gpu::{Gpu, GpuError};
-pub use output::OutputOptions;
 pub use plugin::{PluginError, SourceContext, SourceHandle, SourcePlugin, Updated};
 pub use video::{CpuFrame, PixelFormat, VideoFrame, VideoOutput, YuvFrame, YuvMatrix};
+pub use vignette_native_process::protocol::{
+    Encoding, FrameInfo, OutputConfig, OutputKind, OutputState, OutputStats, ProgramConfig, SourceStats, StatsReport,
+};
 
 use medium::{Config, NativeMedium};
 
@@ -55,7 +61,7 @@ pub struct NativeRuntimeBuilder {
     plugins: Vec<Arc<dyn SourcePlugin>>,
     builtins: bool,
     dir: Option<PathBuf>,
-    output: Option<OutputOptions>,
+    program: ProgramConfig,
     gpu: Option<Gpu>,
     preview: Option<preview::PreviewSink>,
     stats: Option<std::time::Duration>,
@@ -89,10 +95,11 @@ impl NativeRuntimeBuilder {
         self
     }
 
-    /// Publishes the program here. Without an output the runtime still composites (for the
-    /// preview) but encodes nothing.
-    pub fn output(mut self, output: OutputOptions) -> Self {
-        self.output = Some(output);
+    /// How to encode the program and where it goes, until [`NativeRuntime::configure`] says
+    /// otherwise. Without outputs the runtime still composites (for the preview) but encodes
+    /// nothing.
+    pub fn program(mut self, program: ProgramConfig) -> Self {
+        self.program = program;
         self
     }
 
@@ -102,8 +109,7 @@ impl NativeRuntimeBuilder {
         self
     }
 
-    /// Writes the pipeline's statistics (frame rate, late and dropped frames, drawing, readback and
-    /// encoding times) to stderr as a JSON line every `interval`.
+    /// Reports statistics ([`NativeRuntime::watch_stats`]) every `interval`.
     pub fn stats(mut self, interval: std::time::Duration) -> Self {
         self.stats = Some(interval);
         self
@@ -138,14 +144,15 @@ impl NativeRuntimeBuilder {
             gpu,
             dir,
             assets: Arc::clone(&assets),
-            output: self.output,
+            program: self.program,
             preview: self.preview,
             stats: self.stats,
             #[cfg(feature = "web")]
             web: self.web,
         });
-        let kernel = Kernel::start(Arc::new(medium), KernelOptions { assets, fetch: None, kinds: None });
-        Ok(NativeRuntime { kernel, following: std::sync::Mutex::new(None) })
+        let medium = Arc::new(medium);
+        let kernel = Kernel::start(Arc::clone(&medium), KernelOptions { assets, fetch: None, kinds: None });
+        Ok(NativeRuntime { kernel, medium, following: std::sync::Mutex::new(None) })
     }
 }
 
@@ -170,6 +177,7 @@ pub fn default_dir() -> PathBuf {
 /// The running runtime.
 pub struct NativeRuntime {
     kernel: Kernel<NativeMedium>,
+    medium: Arc<NativeMedium>,
     following: std::sync::Mutex<Option<u64>>,
 }
 
@@ -192,7 +200,40 @@ impl NativeRuntime {
         self.kernel.status()
     }
 
-    /// Disposes every source, then finishes the output.
+    /// Encodes and publishes as `program` says from now on: outputs no longer named finish, new
+    /// ones open, unchanged ones carry on. Another encoding restarts the encoder, and every output
+    /// with it. The sources are untouched either way.
+    pub fn configure(&self, program: ProgramConfig) {
+        self.medium.configure(program);
+    }
+
+    /// Every output's state, by ID in the configuration's order, as it changes.
+    pub fn watch_outputs(&self) -> watch::Receiver<indexmap::IndexMap<String, OutputState>> {
+        self.medium.watch_outputs()
+    }
+
+    /// The latest statistics, replaced every interval while one is set ([`Self::report_every`],
+    /// [`NativeRuntimeBuilder::stats`]).
+    pub fn watch_stats(&self) -> watch::Receiver<Option<StatsReport>> {
+        self.medium.watch_stats()
+    }
+
+    /// Reports statistics every `interval`; none stops reporting.
+    pub fn report_every(&self, interval: Option<std::time::Duration>) {
+        self.medium.report_every(interval);
+    }
+
+    /// The source kinds it renders.
+    pub fn kinds(&self) -> Vec<String> {
+        self.medium.kinds()
+    }
+
+    /// The GPU it renders with.
+    pub fn gpu(&self) -> &Gpu {
+        self.medium.gpu()
+    }
+
+    /// Disposes every source, then finishes the outputs.
     pub async fn shutdown(self) {
         self.kernel.dispose().await;
     }

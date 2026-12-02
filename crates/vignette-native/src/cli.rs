@@ -3,15 +3,21 @@
 //!
 //! `vignette-native <stream-url> --output rtsp://…` follows a show's stream, composites, mixes,
 //! encodes and publishes it. SIGINT or SIGTERM (Ctrl+C or the console closing on Windows), or
-//! stdin closing with `-`, disposes every source and finishes the output; a second signal exits
+//! stdin closing with `-`, disposes every source and finishes the outputs; a second signal exits
 //! at once.
+//!
+//! `vignette-native - --control` is driven by another program instead, over the control protocol
+//! ([`vignette_native_process::protocol`]): configuration and stream messages on stdin; status,
+//! output states and statistics on stdout.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use crate::{Gpu, NativeRuntime, OutputOptions, SourcePlugin};
+use crate::{Encoding, Gpu, NativeRuntime, OutputConfig, OutputKind, ProgramConfig, SourcePlugin};
 use clap::Parser;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+use vignette_native_process::protocol::{self, GpuInfo, Hello, Inbound, Outbound};
 use vignette_target::TargetStatus;
 
 /// Composite, mix, encode and publish a Vignette show's stream.
@@ -22,9 +28,22 @@ struct Args {
     /// JSON stream messages, one per line, from stdin, and shuts down when stdin closes.
     stream: String,
     /// Where to publish: `rtsp://host:8554/path` (to an RTSP server such as MediaMTX),
-    /// `rtmp://…`, `srt://…`, or a file such as `show.mp4`. Without it nothing is encoded.
+    /// `rtmp://…`, `srt://…`, or a file such as `show.mp4`. Repeat it to publish to several.
+    /// Without it (or `--record`) nothing is encoded.
     #[arg(long, short)]
-    output: Option<String>,
+    output: Vec<String>,
+    /// Also record to a new fragmented MP4 file in this directory.
+    #[arg(long, value_name = "DIRECTORY")]
+    record: Option<PathBuf>,
+    /// The frame size, `<width>x<height>`: the canvas is scaled to it (default: the canvas's).
+    #[arg(long, value_parser = parse_size)]
+    size: Option<(u32, u32)>,
+    /// Frames a second (default: the canvas's, or 30).
+    #[arg(long)]
+    fps: Option<f64>,
+    /// Seconds between keyframes.
+    #[arg(long = "keyframe-seconds", default_value_t = 2.0)]
+    keyframe_seconds: f64,
     /// Video bitrate in kb/s.
     #[arg(long = "video-bitrate", default_value_t = 6000)]
     video_bitrate: usize,
@@ -53,9 +72,53 @@ struct Args {
     #[arg(long)]
     preview: bool,
     /// Write the pipeline's statistics (frame rate, late and dropped frames, drawing, readback and
-    /// encoding times) to stderr as a JSON line every this many seconds.
+    /// encoding times, each output's traffic and each source's frame rate) to stderr as a JSON
+    /// line every this many seconds.
     #[arg(long, value_name = "SECONDS")]
     stats: Option<f64>,
+    /// Be driven over the control protocol: stdin carries configuration and stream messages, and
+    /// stdout status, output states and statistics, one JSON message per line. The stream must be
+    /// `-`; the configuration comes from stdin, not from these options.
+    #[arg(long)]
+    control: bool,
+}
+
+/// `1920x1080` as (1920, 1080).
+fn parse_size(text: &str) -> Result<(u32, u32), String> {
+    let (width, height) = text.split_once(['x', 'X']).ok_or("expected <width>x<height>")?;
+    let side = |value: &str| {
+        value.trim().parse::<u32>().ok().filter(|side| *side >= 2).ok_or("a side is not a whole number of at least 2")
+    };
+    Ok((side(width)?, side(height)?))
+}
+
+impl Args {
+    /// The program the options describe.
+    fn program(&self) -> ProgramConfig {
+        let mut outputs: Vec<OutputConfig> = self
+            .output
+            .iter()
+            .enumerate()
+            .map(|(index, url)| OutputConfig {
+                id: if index == 0 { "output".to_owned() } else { format!("output-{}", index + 1) },
+                kind: OutputKind::Stream { url: url.clone() },
+            })
+            .collect();
+        if let Some(directory) = &self.record {
+            outputs
+                .push(OutputConfig { id: "record".into(), kind: OutputKind::Record { directory: directory.clone() } });
+        }
+        let encoding = Encoding {
+            width: self.size.map(|(width, _)| width),
+            height: self.size.map(|(_, height)| height),
+            frame_rate: self.fps,
+            video_kbps: u32::try_from(self.video_bitrate).unwrap_or(u32::MAX),
+            audio_kbps: u32::try_from(self.audio_bitrate).unwrap_or(u32::MAX),
+            keyframe_seconds: self.keyframe_seconds,
+            encoder: self.encoder.clone(),
+        };
+        ProgramConfig { encoding: Some(encoding), outputs }
+    }
 }
 
 /// Runs the command line with `plugins` registered after the built-ins, so they win per kind.
@@ -168,6 +231,9 @@ async fn run(
     preview: Option<crate::preview::PreviewSink>,
     #[cfg(feature = "web")] web: Option<crate::web::WebHost>,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    if args.control && args.stream != "-" {
+        return Err("--control reads the stream from stdin: give `-` as the stream".into());
+    }
     let mut builder = NativeRuntime::builder().gpu(gpu).dir(dir);
     if let Some(seconds) = args.stats.filter(|seconds| seconds.is_finite() && *seconds > 0.0) {
         builder = builder.stats(std::time::Duration::from_secs_f64(seconds));
@@ -182,15 +248,37 @@ async fn run(
     if let Some(web) = web {
         builder = builder.web(web);
     }
-    if let Some(url) = &args.output {
-        let mut output = OutputOptions::new(url);
-        output.video_bitrate = args.video_bitrate * 1000;
-        output.audio_bitrate = args.audio_bitrate * 1000;
-        output.encoder.clone_from(&args.encoder);
-        builder = builder.output(output);
+    if !args.control {
+        builder = builder.program(args.program());
     }
     let runtime = builder.build()?;
+    if args.control {
+        let runtime = Arc::new(runtime);
+        let reporter = tokio::spawn(report_control(Arc::clone(&runtime), !args.quiet));
+        let closed = follow_control(&runtime);
+        tokio::select! {
+            () = shutdown_signal() => {}
+            () = closed => {}
+        }
+        exit_on_second_signal();
+        // The reader's last configuration may still hold the runtime for a moment.
+        let mut shared = runtime;
+        let runtime = loop {
+            match Arc::try_unwrap(shared) {
+                Ok(runtime) => break runtime,
+                Err(still) => {
+                    shared = still;
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                }
+            }
+        };
+        runtime.shutdown().await;
+        // The final status goes out as the runtime's watches close.
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(1), reporter).await;
+        return Ok(());
+    }
     let reporter = tokio::spawn(report(runtime.watch_status(), args.status_json, !args.quiet));
+    let stats = tokio::spawn(print_stats(runtime.watch_stats()));
     let mut stdin_closed = None;
     let stream = if args.stream == "-" {
         let (stream, closed) = vignette_target::stream::stdin();
@@ -209,13 +297,132 @@ async fn run(
         }
         None => shutdown_signal().await,
     }
+    exit_on_second_signal();
+    runtime.shutdown().await;
+    reporter.abort();
+    stats.abort();
+    Ok(())
+}
+
+/// After the first signal, a second exits at once.
+fn exit_on_second_signal() {
     tokio::spawn(async {
         shutdown_signal().await;
         std::process::exit(130);
     });
-    runtime.shutdown().await;
-    reporter.abort();
-    Ok(())
+}
+
+/// Writes each statistics report to stderr as one JSON line.
+async fn print_stats(mut stats: tokio::sync::watch::Receiver<Option<crate::StatsReport>>) {
+    while stats.changed().await.is_ok() {
+        let report = stats.borrow_and_update().clone();
+        if let Some(report) = report {
+            eprintln!("{}", serde_json::json!({ "stats": report }));
+        }
+    }
+}
+
+/// Reads the control protocol from stdin: configurations go to the runtime, stream messages to
+/// the stream it follows. Resolves when stdin closes. A stream message that is not valid ends the
+/// stream with its error, as a malformed SSE record does; a line that is not a message is logged
+/// and skipped.
+fn follow_control(runtime: &Arc<NativeRuntime>) -> impl std::future::Future<Output = ()> + use<> {
+    let (sender, receiver) = tokio::sync::mpsc::channel(64);
+    runtime.follow(vignette_target::stream::MessageStream::from_receiver(receiver));
+    let runtime = Arc::clone(runtime);
+    async move {
+        let mut lines = tokio::io::BufReader::new(tokio::io::stdin()).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            if line.trim().is_empty() {
+                continue;
+            }
+            let value: serde_json::Value = match serde_json::from_str(&line) {
+                Ok(value) => value,
+                Err(error) => {
+                    tracing::warn!("a control line that is not JSON: {error}");
+                    continue;
+                }
+            };
+            match value.get("type").and_then(serde_json::Value::as_str) {
+                Some("stream") => {
+                    let message = value.get("message").cloned().unwrap_or_default();
+                    let decoded = vignette_target::stream::decode_message_value(message);
+                    if sender.send(decoded).await.is_err() {
+                        tracing::warn!("the stream ended; a stream message was dropped");
+                    }
+                }
+                Some("configure") => match serde_json::from_value::<Inbound>(value) {
+                    Ok(Inbound::Configure { config, stats_seconds }) => {
+                        let interval = stats_seconds
+                            .filter(|seconds| seconds.is_finite() && *seconds > 0.0)
+                            .map(std::time::Duration::from_secs_f64);
+                        runtime.report_every(interval);
+                        let configured = Arc::clone(&runtime);
+                        // Restarting the encoder joins threads: off the reader's task.
+                        let _ = tokio::task::spawn_blocking(move || configured.configure(config)).await;
+                    }
+                    Ok(_) => {}
+                    Err(error) => tracing::warn!("a configuration that is not valid: {error}"),
+                },
+                other => tracing::warn!("an unknown control message: {other:?}"),
+            }
+        }
+    }
+}
+
+/// Writes the control protocol to stdout: `hello`, then the status, the output states and the
+/// statistics whenever each changes; and the human status line to stderr unless quiet.
+async fn report_control(runtime: Arc<NativeRuntime>, human: bool) {
+    let mut status = runtime.watch_status();
+    let mut outputs = runtime.watch_outputs();
+    let mut stats = runtime.watch_stats();
+    let info = runtime.gpu().adapter.get_info();
+    let hello = Outbound::Hello(Hello {
+        protocol: protocol::PROTOCOL,
+        version: env!("CARGO_PKG_VERSION").to_owned(),
+        gpu: Some(GpuInfo { name: info.name.clone(), backend: info.backend.to_str().to_owned() }),
+        kinds: runtime.kinds(),
+    });
+    drop(runtime);
+    let mut stdout = tokio::io::stdout();
+    let mut write = async |message: Outbound| {
+        let mut line = message.to_line();
+        line.push('\n');
+        let _ = stdout.write_all(line.as_bytes()).await;
+        let _ = stdout.flush().await;
+    };
+    write(hello).await;
+    let mut last_line = String::new();
+    status.mark_changed();
+    outputs.mark_changed();
+    // Until every watch closes, which the runtime's shutdown does after its last change.
+    let (mut status_open, mut outputs_open, mut stats_open) = (true, true, true);
+    while status_open || outputs_open || stats_open {
+        tokio::select! {
+            changed = status.changed(), if status_open => {
+                if changed.is_err() { status_open = false; continue; }
+                let current = status.borrow_and_update().clone();
+                let line = current.describe_as("native");
+                if human && line != last_line {
+                    eprintln!("{line}");
+                    last_line = line;
+                }
+                write(Outbound::Status { status: current }).await;
+            }
+            changed = outputs.changed(), if outputs_open => {
+                if changed.is_err() { outputs_open = false; continue; }
+                let current = outputs.borrow_and_update().clone();
+                write(Outbound::Outputs { outputs: current }).await;
+            }
+            changed = stats.changed(), if stats_open => {
+                if changed.is_err() { stats_open = false; continue; }
+                let current = stats.borrow_and_update().clone();
+                if let Some(report) = current {
+                    write(Outbound::Stats { stats: report }).await;
+                }
+            }
+        }
+    }
 }
 
 /// Writes the human status line to stderr and, with `--status-json`, the JSON line to stdout,

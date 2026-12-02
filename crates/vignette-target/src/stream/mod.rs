@@ -2,6 +2,9 @@
 //! and readers that follow a stream URL over server-sent events or a WebSocket, reconnecting with
 //! backoff as the TypeScript clients do.
 
+// Without a transport, `connect` refuses every URL and the connection machinery goes unused.
+#![cfg_attr(not(any(feature = "sse", feature = "websocket-stream")), allow(unused, unreachable_code))]
+
 #[allow(missing_docs)]
 #[rustfmt::skip]
 mod generated;
@@ -73,7 +76,7 @@ pub fn decode_message(text: &str) -> Result<StreamMessage, StreamError> {
 
 /// Decodes a message after checking it against the schema, and its IDs against the rules the
 /// schema cannot express: a target may then rely on every range the schema states.
-fn decode_message_value(value: serde_json::Value) -> Result<StreamMessage, StreamError> {
+pub fn decode_message_value(value: serde_json::Value) -> Result<StreamMessage, StreamError> {
     validate::schema(&value).map_err(StreamError::Malformed)?;
     let message = serde_json::from_value(value).map_err(|error| StreamError::Malformed(error.to_string()))?;
     validate::rules(&message).map_err(StreamError::Malformed)?;

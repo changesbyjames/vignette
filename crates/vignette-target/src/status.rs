@@ -2,10 +2,10 @@
 //! and the JSON line `--status-json` writes (`statusRecord` in `cli/obs.ts`).
 
 use indexmap::IndexMap;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Where the runtime is in its lifecycle.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Phase {
     /// No stream yet.
@@ -23,7 +23,7 @@ pub enum Phase {
 }
 
 /// The newest revision asked for and the newest fully applied.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Revision {
     /// The newest revision received.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -34,7 +34,7 @@ pub struct Revision {
 }
 
 /// Progress of the asset stage. `failed` lists asset names.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AssetProgress {
     /// Assets stored.
     pub done: usize,
@@ -45,7 +45,7 @@ pub struct AssetProgress {
 }
 
 /// One source's plugin handle state.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SourceStatus {
     /// Its plugin is creating it.
@@ -57,7 +57,7 @@ pub enum SourceStatus {
 }
 
 /// The OBS connection's phase.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ConnectionPhase {
     /// Connecting.
@@ -71,7 +71,7 @@ pub enum ConnectionPhase {
 }
 
 /// The OBS connection.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Connection {
     /// Its phase.
     pub phase: ConnectionPhase,
@@ -81,19 +81,22 @@ pub struct Connection {
 }
 
 /// The runtime's observable state.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TargetStatus {
     /// Its phase.
     pub phase: Phase,
     /// Its revisions.
+    #[serde(default)]
     pub revision: Revision,
     /// The asset stage, after a setup that names assets.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub assets: Option<AssetProgress>,
     /// Handle state per source ID.
+    #[serde(default)]
     pub sources: IndexMap<String, SourceStatus>,
     /// Why each failed source failed.
+    #[serde(default)]
     pub source_errors: IndexMap<String, String>,
     /// The failure behind the `error` phase, or the last failed revision.
     #[serde(skip_serializing_if = "Option::is_none")]

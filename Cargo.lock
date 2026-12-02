@@ -4435,9 +4435,25 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "vignette-native-process",
  "vignette-target",
  "wgpu",
  "winit",
+]
+
+[[package]]
+name = "vignette-native-process"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "indexmap",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "vignette-target",
 ]
 
 [[package]]

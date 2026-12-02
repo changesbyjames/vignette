@@ -1,9 +1,16 @@
-//! The pipeline's statistics: counters the compositor, mixer and output add to, reported every
-//! interval as one JSON line on stderr (`--stats <seconds>`), for tuning and for finding where a
-//! show outgrows the machine.
+//! The pipeline's statistics: counters the compositor, mixer and encoder add to, reported every
+//! interval as a [`StatsReport`], with each output's traffic and each source's frame rate: for
+//! the program driving the runtime, for tuning, and for finding where a show outgrows the machine.
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
+
+use indexmap::IndexMap;
+use tokio::sync::watch;
+use vignette_native_process::protocol::{FrameInfo, SourceStats, StatsReport};
+
+use crate::output::Outputs;
 
 /// A duration's total and longest over an interval, in microseconds.
 #[derive(Debug, Default)]
@@ -31,8 +38,8 @@ impl Timer {
     }
 }
 
-fn round(milliseconds: f64) -> f64 {
-    (milliseconds * 100.0).round() / 100.0
+pub(crate) fn round(value: f64) -> f64 {
+    (value * 100.0).round() / 100.0
 }
 
 /// What the pipeline did since the last report.
@@ -62,46 +69,72 @@ pub(crate) struct Stats {
 }
 
 impl Stats {
-    /// One report line: rates over `elapsed`, then every counter starts over.
-    pub(crate) fn report(&self, elapsed: Duration) -> serde_json::Value {
+    /// The pipeline's part of a report: rates over `elapsed`, then every counter starts over.
+    pub(crate) fn take(&self, elapsed: Duration) -> StatsReport {
         let seconds = elapsed.as_secs_f64().max(1e-3);
         let take = |counter: &AtomicU64| counter.swap(0, Ordering::Relaxed);
         let rate = |count: u64| round(count as f64 / seconds);
-        let (draw, draw_longest) = self.draw.take();
-        let (readback, readback_longest) = self.readback.take();
-        let (encode, encode_longest) = self.encode.take();
-        serde_json::json!({
-            "stats": {
-                "seconds": round(seconds),
-                "fps": rate(take(&self.frames)),
-                "lateFrames": take(&self.late),
-                "drawMs": draw,
-                "drawMaxMs": draw_longest,
-                "readbackMs": readback,
-                "readbackMaxMs": readback_longest,
-                "encodedFps": rate(take(&self.encoded)),
-                "encodeMs": encode,
-                "encodeMaxMs": encode_longest,
-                "videoDropped": take(&self.video_dropped),
-                "audioDropped": take(&self.audio_dropped),
-                "audioBlocksPerSecond": rate(take(&self.mixed)),
-                "audioLateBlocks": take(&self.audio_late),
-                "sourceFramesPerSecond": rate(crate::video::PRESENTED.swap(0, Ordering::Relaxed)),
-                "items": self.items.load(Ordering::Relaxed),
-                "audible": self.audible.load(Ordering::Relaxed),
-            }
-        })
+        let (draw_ms, draw_max_ms) = self.draw.take();
+        let (readback_ms, readback_max_ms) = self.readback.take();
+        let (encode_ms, encode_max_ms) = self.encode.take();
+        StatsReport {
+            seconds: round(seconds),
+            fps: rate(take(&self.frames)),
+            late_frames: take(&self.late),
+            dropped_frames: take(&self.video_dropped),
+            encoded_fps: rate(take(&self.encoded)),
+            draw_ms,
+            draw_max_ms,
+            readback_ms,
+            readback_max_ms,
+            encode_ms,
+            encode_max_ms,
+            audio_blocks_per_second: rate(take(&self.mixed)),
+            audio_late_blocks: take(&self.audio_late),
+            audio_dropped: take(&self.audio_dropped),
+            items: self.items.load(Ordering::Relaxed),
+            audible: self.audible.load(Ordering::Relaxed),
+            ..StatsReport::default()
+        }
     }
 }
 
-/// Writes a report line every `interval` until `stop` is set.
-pub(crate) fn report_every(stats: &Stats, interval: Duration, stop: &std::sync::atomic::AtomicBool) {
+/// Frames each source presented a second, over `seconds`, by source ID; counters start over.
+pub(crate) type SourceCounter = Arc<dyn Fn(f64) -> IndexMap<String, SourceStats> + Send + Sync>;
+
+/// Where reports go, and how often: kept by the runtime across pipelines.
+pub(crate) struct Reporting {
+    /// The interval in milliseconds; 0 reports nothing.
+    pub(crate) interval_ms: AtomicU64,
+    pub(crate) reports: watch::Sender<Option<StatsReport>>,
+    pub(crate) sources: SourceCounter,
+}
+
+/// Reports every interval, while the interval is set, until `stop` is set.
+pub(crate) fn report_every(
+    stats: &Stats,
+    frame: FrameInfo,
+    outputs: &Outputs,
+    reporting: &Reporting,
+    stop: &std::sync::atomic::AtomicBool,
+) {
     let mut since = Instant::now();
     while !stop.load(Ordering::Relaxed) {
         std::thread::sleep(Duration::from_millis(50));
+        let interval = Duration::from_millis(reporting.interval_ms.load(Ordering::Relaxed));
+        if interval.is_zero() {
+            since = Instant::now();
+            continue;
+        }
         if since.elapsed() >= interval {
             let now = Instant::now();
-            eprintln!("{}", stats.report(now - since));
+            let elapsed = now - since;
+            let mut report = stats.take(elapsed);
+            report.frame = frame;
+            report.encoder = outputs.encoder();
+            report.outputs = outputs.stats(elapsed.as_secs_f64());
+            report.sources = (reporting.sources)(elapsed.as_secs_f64());
+            reporting.reports.send_replace(Some(report));
             since = now;
         }
     }
