@@ -58,3 +58,26 @@ Running log of [plan 019](../../plans/019-native-runtime.md). Newest entries at 
 - Checked against generated media (a test pattern with a 440 Hz tone, an 880 Hz bed) through the
   `media-audio` case's revisions: the picture plays and loops, and the program audio has no
   discontinuity but the restart event and loop seams.
+
+## 3. Chromium
+
+- CEF (`cef` 158, tauri-apps' bindings) runs on the main thread with an external message pump; the
+  engine and plugins reach it through `WebHost`, whose commands (open, navigate, resize, run a
+  script, close) the main thread carries out between pumps. Pages render offscreen with shared
+  textures: each paint's IOSurface is copied into a wgpu texture (`cef`'s `accelerated_osr`) and
+  presented as the source's picture, premultiplied, with a transparent background. Page audio
+  arrives through CEF's audio handler, planar, into the source's channel.
+- On macOS CEF needs an app bundle: `vignette-native-bundle` assembles `vignette-native.app` from
+  the executable, `vignette-native-helper` (the subprocess executable, in five helper apps) and
+  CEF's framework, as a background app. Unbundled, the runtime warns and `browser`, `frame` and
+  `text` fail as source errors. Building needs Ninja (`cef-dll-sys` builds CEF's C++ wrapper with
+  it) and downloads CEF (~500 MB) unless `CEF_PATH` names a copy.
+- `browser` loads its URL, `frame` its frame page (which follows the stream for its params), and
+  `text` the text page, now shared through `vignette-target` and unchanged byte for byte (the OBS
+  conformance harness still holds). The page re-reads its file with `fetch`, which Chromium refuses
+  for `file:` URLs (obs-browser serves local files over its own scheme), so an update hands the page
+  the new file's elements by script instead. `shutdownWhenHidden` closes the page while its source
+  is hidden.
+- **The kitchen sink renders as OBS renders it**: the clock and label frames, the cards and their
+  highlight, the rotated swatches, the logo, the scene switch and the Nunito headline, at 60 fps.
+  Only the shared MoQ broadcast is missing: there is no native `moq` plugin yet.

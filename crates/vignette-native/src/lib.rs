@@ -26,6 +26,8 @@ mod preview;
 pub mod sources;
 mod state;
 mod video;
+#[cfg(feature = "web")]
+pub mod web;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -50,6 +52,8 @@ pub struct NativeRuntimeBuilder {
     dir: Option<PathBuf>,
     output: Option<OutputOptions>,
     gpu: Option<Gpu>,
+    #[cfg(feature = "web")]
+    web: Option<web::WebHost>,
 }
 
 impl NativeRuntimeBuilder {
@@ -91,6 +95,13 @@ impl NativeRuntimeBuilder {
         self
     }
 
+    /// Renders `browser`, `frame` and `text` sources with this Chromium ([`web::start`]).
+    #[cfg(feature = "web")]
+    pub fn web(mut self, web: web::WebHost) -> Self {
+        self.web = Some(web);
+        self
+    }
+
     /// Starts the runtime's engine on the current Tokio runtime. It does nothing until it
     /// [follows](NativeRuntime::follow) a stream.
     pub fn build(self) -> Result<NativeRuntime, GpuError> {
@@ -103,13 +114,23 @@ impl NativeRuntimeBuilder {
         let dir = self.dir.unwrap_or_else(default_dir);
         let (status, status_receiver) = watch::channel(TargetStatus::default());
         let (commands, receiver) = mpsc::channel(8);
-        let engine = Engine::new(Config { plugins, gpu, dir, output: self.output, preview: None }, status);
+        let config = Config {
+            plugins,
+            gpu,
+            dir,
+            output: self.output,
+            preview: None,
+            #[cfg(feature = "web")]
+            web: self.web,
+        };
+        let engine = Engine::new(config, status);
         tokio::spawn(engine.run(receiver));
         Ok(NativeRuntime { commands, status: status_receiver })
     }
 }
 
-fn default_dir() -> PathBuf {
+/// Where the runtime keeps files by default: `vignette/native` in the user's cache directory.
+pub fn default_dir() -> PathBuf {
     let cache = std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).or_else(|| {
         std::env::var_os("HOME").map(|home| {
             let home = PathBuf::from(home);

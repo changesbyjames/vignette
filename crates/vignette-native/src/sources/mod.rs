@@ -3,6 +3,8 @@
 mod color;
 mod image;
 mod media;
+#[cfg(feature = "web")]
+mod pages;
 
 use std::sync::Arc;
 
@@ -10,12 +12,20 @@ use crate::plugin::SourcePlugin;
 
 /// Every built-in plugin.
 pub fn builtins() -> Vec<Arc<dyn SourcePlugin>> {
-    vec![
+    #[allow(unused_mut)]
+    let mut plugins: Vec<Arc<dyn SourcePlugin>> = vec![
         Arc::new(color::ColorPlugin),
         Arc::new(image::ImagePlugin),
         Arc::new(media::MediaPlugin { kind: "video", with_video: true }),
         Arc::new(media::MediaPlugin { kind: "audio", with_video: false }),
-    ]
+    ];
+    #[cfg(feature = "web")]
+    plugins.extend([
+        Arc::new(pages::BrowserPlugin) as Arc<dyn SourcePlugin>,
+        Arc::new(pages::FramePlugin),
+        Arc::new(pages::TextPlugin),
+    ]);
+    plugins
 }
 
 /// `#rrggbb` or `#rrggbbaa` as straight-alpha RGBA bytes.

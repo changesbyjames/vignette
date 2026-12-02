@@ -37,6 +37,8 @@ pub(crate) struct Config {
     pub(crate) dir: PathBuf,
     pub(crate) output: Option<OutputOptions>,
     pub(crate) preview: Option<PreviewSink>,
+    #[cfg(feature = "web")]
+    pub(crate) web: Option<crate::web::WebHost>,
 }
 
 struct Entry {
@@ -57,6 +59,8 @@ pub(crate) struct Engine {
     dir: PathBuf,
     output: Option<OutputOptions>,
     preview: Option<PreviewSink>,
+    #[cfg(feature = "web")]
+    web: Option<crate::web::WebHost>,
     status: watch::Sender<TargetStatus>,
     connection: watch::Sender<Option<Connection>>,
     shared: Arc<Shared>,
@@ -90,6 +94,8 @@ impl Engine {
             dir: config.dir,
             output: config.output,
             preview: config.preview,
+            #[cfg(feature = "web")]
+            web: config.web,
             status,
             connection,
             shared: Shared::new(),
@@ -223,6 +229,8 @@ impl Engine {
             dir: self.dir.clone(),
             assets: Arc::clone(&self.assets),
             gpu: self.gpu.clone(),
+            #[cfg(feature = "web")]
+            web: self.web.clone(),
         }));
         self.setup = Some(setup);
         self.status.send_modify(|status| {

@@ -76,6 +76,8 @@ pub(crate) struct Host {
     pub(crate) dir: PathBuf,
     pub(crate) assets: Arc<AssetStore>,
     pub(crate) gpu: Gpu,
+    #[cfg(feature = "web")]
+    pub(crate) web: Option<crate::web::WebHost>,
 }
 
 /// A source's view of the runtime, given to its plugin's `create`. Cloning is cheap; handles keep
@@ -132,6 +134,12 @@ impl SourceContext {
     /// A stable path for a file the source writes, such as a page; `extension` includes the dot.
     pub fn source_file(&self, extension: &str) -> PathBuf {
         self.host.dir.join("sources").join(sanitize(&self.host.show)).join(format!("{}{extension}", sanitize(&self.id)))
+    }
+
+    /// Chromium, when the runtime runs it.
+    #[cfg(feature = "web")]
+    pub fn web(&self) -> Option<&crate::web::WebHost> {
+        self.host.web.as_ref()
     }
 
     /// The runtime's working directory.

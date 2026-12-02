@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::Parser;
-use vignette_native::{NativeRuntime, OutputOptions};
+use vignette_native::{Gpu, NativeRuntime, OutputOptions};
 use vignette_target::TargetStatus;
 
 /// Composite, mix, encode and publish a Vignette show's stream.
@@ -39,6 +39,9 @@ struct Args {
     /// Write no status line to stderr (warnings and errors still go there).
     #[arg(long)]
     quiet: bool,
+    /// Do not start Chromium: `browser`, `frame` and `text` sources fail.
+    #[arg(long = "no-web")]
+    no_web: bool,
 }
 
 fn main() -> ExitCode {
@@ -47,33 +50,78 @@ fn main() -> ExitCode {
         .with_writer(std::io::stderr)
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_env("VIGNETTE_LOG").unwrap_or_else(|_| "warn".into()))
         .init();
-    let runtime = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
-        Ok(runtime) => runtime,
+    let gpu = match Gpu::new() {
+        Ok(gpu) => gpu,
         Err(error) => {
             eprintln!("{error}");
             return ExitCode::FAILURE;
         }
     };
-    match runtime.block_on(run(args)) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            eprintln!("{error}");
-            ExitCode::FAILURE
+    let dir = args.dir.clone().unwrap_or_else(vignette_native::default_dir);
+
+    // Chromium runs on the main thread; everything else on a worker.
+    #[cfg(feature = "web")]
+    let (web, chromium) = if args.no_web {
+        (None, None)
+    } else {
+        match vignette_native::web::start(gpu.clone(), &dir) {
+            Ok((host, chromium)) => (Some(host), Some(chromium)),
+            Err(error) => {
+                tracing::warn!("{error}; browser, frame and text sources will fail");
+                (None, None)
+            }
         }
+    };
+    #[cfg(feature = "web")]
+    let stop_web = web.clone();
+    let worker = std::thread::spawn(move || {
+        let runtime = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
+            Ok(runtime) => runtime,
+            Err(error) => {
+                eprintln!("{error}");
+                return ExitCode::FAILURE;
+            }
+        };
+        #[cfg(feature = "web")]
+        let result = runtime.block_on(run(args, gpu, dir, web));
+        #[cfg(not(feature = "web"))]
+        let result = runtime.block_on(run(args, gpu, dir));
+        #[cfg(feature = "web")]
+        if let Some(web) = stop_web {
+            web.shutdown();
+        }
+        match result {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::FAILURE
+            }
+        }
+    });
+    #[cfg(feature = "web")]
+    if let Some(chromium) = chromium {
+        chromium.run();
     }
+    worker.join().unwrap_or(ExitCode::FAILURE)
 }
 
-async fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
-    let mut builder = NativeRuntime::builder();
+async fn run(
+    args: Args,
+    gpu: Gpu,
+    dir: PathBuf,
+    #[cfg(feature = "web")] web: Option<vignette_native::web::WebHost>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut builder = NativeRuntime::builder().gpu(gpu).dir(dir);
+    #[cfg(feature = "web")]
+    if let Some(web) = web {
+        builder = builder.web(web);
+    }
     if let Some(url) = &args.output {
         let mut output = OutputOptions::new(url);
         output.video_bitrate = args.video_bitrate * 1000;
         output.audio_bitrate = args.audio_bitrate * 1000;
         output.encoder.clone_from(&args.encoder);
         builder = builder.output(output);
-    }
-    if let Some(dir) = &args.dir {
-        builder = builder.dir(dir);
     }
     let runtime = builder.build()?;
     let reporter = tokio::spawn(report(runtime.watch_status(), args.status_json, !args.quiet));

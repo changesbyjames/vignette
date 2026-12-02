@@ -12,17 +12,33 @@ publish = false
 name = "vignette-native"
 path = "src/main.rs"
 
+# The CEF subprocess executable, copied into the app bundle's helper apps.
+[[bin]]
+name = "vignette-native-helper"
+path = "src/bin/helper.rs"
+required-features = ["web"]
+
+# Assembles target/<profile>/vignette-native.app: the executable, CEF's framework and the helpers.
+[[bin]]
+name = "vignette-native-bundle"
+path = "src/bin/bundle.rs"
+required-features = ["web"]
+
 [features]
-default = []
+default = ["web"]
+## `browser`, `frame` and `text` sources, through Chromium (CEF). Downloads CEF when building.
+web = ["dep:cef", "dep:semver"]
 
 [dependencies]
 bytemuck = { version = "1", features = ["derive"] }
+cef = { version = "158.0.0", optional = true, default-features = false, features = ["accelerated_osr", "build-util"] }
 clap.workspace = true
 ffmpeg-next = "9.1"
 futures-util.workspace = true
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
 indexmap.workspace = true
 pollster = "0.4"
+semver = { version = "1", optional = true }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
