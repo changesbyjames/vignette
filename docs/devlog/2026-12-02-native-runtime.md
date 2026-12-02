@@ -38,3 +38,23 @@ Running log of [plan 019](../../plans/019-native-runtime.md). Newest entries at 
   stretch, rotation, fading and hiding as the DOM target does. Published to MediaMTX over RTSP and
   pulled back: H.264 1920×1080 and AAC 48 kHz. FFmpeg 8.1's own RTSP listener cannot be used as a
   test server: its default listen timeout of -1 is multiplied into an out-of-range value.
+
+## 2. Video and audio
+
+- `video` and `audio` decode with FFmpeg on a thread per source, into a queue ordered by due time:
+  each frame's timestamp on the wall clock from the start, sound 70 ms early to cover the mixer's
+  prebuffer and block. Reading runs 400 ms ahead of the clock on every stream, because files
+  interleave their streams in chunks: pacing on decode order delivered sound late, and it clicked.
+  `loop` rewinds seamlessly (the mixer keeps what it buffered); `restartOnShow` and `media:restart`
+  rewind and drop it. At the end without `loop` the last picture holds.
+- Decoded audio is converted to `f32` by the plugin and resampled linearly by `AudioOutput`:
+  `swr_convert_frame` rejects frames whose channel layout is unspecified (a mono WAV's), which
+  silenced every such source.
+- A source's ring stopped playing whenever it drained exactly at a block boundary, then waited for a
+  fresh prebuffer: one silent block every few hundred milliseconds. It now stops only on a real
+  underrun.
+- A scene's `audio` lists only the sources it places no item for; a placed source is heard through
+  its visible item, as in OBS. The heard set is the shown set.
+- Checked against generated media (a test pattern with a 440 Hz tone, an 880 Hz bed) through the
+  `media-audio` case's revisions: the picture plays and loops, and the program audio has no
+  discontinuity but the restart event and loop seams.

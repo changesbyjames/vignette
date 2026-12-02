@@ -2,6 +2,7 @@
 
 mod color;
 mod image;
+mod media;
 
 use std::sync::Arc;
 
@@ -9,7 +10,12 @@ use crate::plugin::SourcePlugin;
 
 /// Every built-in plugin.
 pub fn builtins() -> Vec<Arc<dyn SourcePlugin>> {
-    vec![Arc::new(color::ColorPlugin), Arc::new(image::ImagePlugin)]
+    vec![
+        Arc::new(color::ColorPlugin),
+        Arc::new(image::ImagePlugin),
+        Arc::new(media::MediaPlugin { kind: "video", with_video: true }),
+        Arc::new(media::MediaPlugin { kind: "audio", with_video: false }),
+    ]
 }
 
 /// `#rrggbb` or `#rrggbbaa` as straight-alpha RGBA bytes.

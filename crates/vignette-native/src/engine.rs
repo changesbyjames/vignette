@@ -414,7 +414,7 @@ impl Engine {
     }
 
     /// The active scene (the snapshot's, or its first) as items and channels, and which sources it
-    /// shows.
+    /// shows (and so hears).
     fn render_state(&self, snapshot: &Snapshot) -> (RenderState, HashSet<String>) {
         let active =
             snapshot.active_scene.as_deref().or_else(|| snapshot.scenes.first().map(|scene| scene.id.as_str()));
@@ -437,13 +437,13 @@ impl Engine {
             }
             shown.extend(scene.audio.iter().cloned());
         }
-        let audible: HashSet<&str> =
-            scene.map(|scene| scene.audio.iter().map(String::as_str).collect()).unwrap_or_default();
+        // Heard: what the scene shows (a visible item, or an entry in `audio`, which lists the
+        // sources it places no item for).
         for (id, entry) in &self.entries {
             let ring = Arc::clone(&entry.context.audio().ring);
             match &entry.source.audio {
                 Some(channel)
-                    if audible.contains(id.as_str())
+                    if shown.contains(id.as_str())
                         && channel.monitor != AudioMonitor::MonitorOnly
                         && channel.tracks.iter().any(|track| track.get() == 1) =>
                 {

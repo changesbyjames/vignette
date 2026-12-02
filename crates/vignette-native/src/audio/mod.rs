@@ -43,8 +43,10 @@ impl AudioRing {
         for (slot, frame) in out.iter_mut().zip(ring.frames.drain(..count)) {
             *slot = frame;
         }
-        if ring.frames.is_empty() {
+        // Ran dry: wait for a prebuffer again rather than play in fragments.
+        if count < out.len() {
             ring.playing = false;
+            tracing::debug!("audio underrun: {count} of {} frames", out.len());
         }
         count
     }
