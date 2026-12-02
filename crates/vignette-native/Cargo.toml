@@ -78,6 +78,17 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
   "NSString",
 ] }
 
+# The preview window off macOS. Its X11 and Wayland libraries load at run time, so a headless
+# runtime needs neither.
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+winit = { version = "0.30", default-features = false, features = [
+  "rwh_06",
+  "x11",
+  "wayland",
+  "wayland-dlopen",
+  "wayland-csd-adwaita",
+] }
+
 [lints.rust]
 unsafe_code = "deny"
 missing_docs = "warn"

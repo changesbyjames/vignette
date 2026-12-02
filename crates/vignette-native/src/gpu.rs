@@ -19,9 +19,19 @@ pub struct Gpu {
 pub struct GpuError(String);
 
 impl Gpu {
-    /// Opens the default high-performance adapter's device, with no window.
+    /// Opens the default high-performance adapter's device, with no window. `WGPU_BACKEND` picks
+    /// the backend; otherwise it is the one Chromium's shared textures import into: Metal on
+    /// macOS, Direct3D 12 on Windows, Vulkan (or GL, without a Vulkan driver) on Linux.
     pub fn new() -> Result<Self, GpuError> {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+        let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
+        if std::env::var_os("WGPU_BACKEND").is_none() {
+            if cfg!(target_os = "windows") {
+                descriptor.backends = wgpu::Backends::DX12;
+            } else if cfg!(target_os = "linux") {
+                descriptor.backends = wgpu::Backends::VULKAN | wgpu::Backends::GL;
+            }
+        }
+        let instance = wgpu::Instance::new(descriptor);
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,
             force_fallback_adapter: false,
@@ -31,7 +41,10 @@ impl Gpu {
         .map_err(|error| GpuError(error.to_string()))?;
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("vignette-native"),
-            required_features: wgpu::Features::empty(),
+            // Chromium's shared textures import through these where the driver offers them;
+            // without them pages paint through the CPU.
+            required_features: adapter.features()
+                & (wgpu::Features::VULKAN_EXTERNAL_MEMORY_DMA_BUF | wgpu::Features::VULKAN_EXTERNAL_MEMORY_WIN32),
             required_limits: wgpu::Limits::default().using_resolution(adapter.limits()),
             ..Default::default()
         }))

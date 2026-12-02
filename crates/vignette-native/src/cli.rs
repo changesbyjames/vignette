@@ -2,8 +2,9 @@
 //! linked in, so a crate with plugins builds its own `vignette-native`.
 //!
 //! `vignette-native <stream-url> --output rtsp://…` follows a show's stream, composites, mixes,
-//! encodes and publishes it. SIGINT or SIGTERM (or stdin closing, with `-`) disposes every source
-//! and finishes the output; a second signal exits at once.
+//! encodes and publishes it. SIGINT or SIGTERM (Ctrl+C or the console closing on Windows), or
+//! stdin closing with `-`, disposes every source and finishes the output; a second signal exits
+//! at once.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -30,7 +31,9 @@ struct Args {
     /// Audio bitrate in kb/s.
     #[arg(long = "audio-bitrate", default_value_t = 160)]
     audio_bitrate: usize,
-    /// FFmpeg's H.264 encoder (default: h264_videotoolbox on macOS, else libx264).
+    /// FFmpeg's H.264 encoder, such as `h264_nvenc` (default: h264_videotoolbox on macOS;
+    /// elsewhere the first of NVENC, Quick Sync, AMF, Media Foundation (Windows) and OpenH264
+    /// that opens).
     #[arg(long)]
     encoder: Option<String>,
     /// Keep downloaded assets and the files sources write here (default: vignette/native in the
@@ -236,11 +239,30 @@ async fn report(mut status: tokio::sync::watch::Receiver<TargetStatus>, json: bo
     }
 }
 
+#[cfg(unix)]
 async fn shutdown_signal() {
     use tokio::signal::unix::{SignalKind, signal};
     let mut terminate = signal(SignalKind::terminate()).expect("SIGTERM handler");
     tokio::select! {
         _ = tokio::signal::ctrl_c() => {}
         _ = terminate.recv() => {}
+    }
+}
+
+/// Ctrl+C, or the console closing (Ctrl+Break, the window closed, logoff, shutdown).
+#[cfg(windows)]
+async fn shutdown_signal() {
+    use tokio::signal::windows;
+    let (Ok(mut close), Ok(mut brk), Ok(mut shutdown)) =
+        (windows::ctrl_close(), windows::ctrl_break(), windows::ctrl_shutdown())
+    else {
+        let _ = tokio::signal::ctrl_c().await;
+        return;
+    };
+    tokio::select! {
+        _ = tokio::signal::ctrl_c() => {}
+        _ = close.recv() => {}
+        _ = brk.recv() => {}
+        _ = shutdown.recv() => {}
     }
 }

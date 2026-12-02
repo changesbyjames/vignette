@@ -3,8 +3,9 @@
 //!
 //! CEF lives on the main thread. [`start`] loads and initializes it there; [`Chromium::run`] then
 //! pumps its message loop, and carries out what [`WebHost`] handles, from any thread, ask of it.
-//! On macOS CEF needs the app bundle `vignette-native-bundle` builds: its framework and helper
-//! apps sit beside the executable.
+//! CEF's files sit beside the executable, as `vignette-native-bundle` lays them out: on macOS the
+//! app bundle's framework and helper apps; elsewhere `libcef` and its resources, and
+//! `vignette-native-helper`, in the executable's directory.
 #![allow(unsafe_code)]
 
 use std::cell::Cell;
@@ -36,8 +37,8 @@ pub const PUMP_INTERVAL: Duration = Duration::from_millis(4);
 /// Why Chromium is not available.
 #[derive(Debug, thiserror::Error)]
 pub enum WebError {
-    /// The CEF framework is not beside the executable: run the app bundle.
-    #[error("Chromium is not available: {0} not found (run vignette-native from its app bundle)")]
+    /// CEF's files are not beside the executable: run the bundled runtime.
+    #[error("Chromium is not available: {0} not found (run vignette-native as vignette-native-bundle lays it out)")]
     NotBundled(PathBuf),
     /// CEF failed to start.
     #[error("Chromium failed to start: {0}")]
@@ -142,7 +143,7 @@ pub fn start(gpu: Gpu, dir: &Path) -> Result<(WebHost, Chromium), WebError> {
         std::process::exit(code);
     }
     let cache = dir.join("chromium");
-    let settings = cef::Settings {
+    let mut settings = cef::Settings {
         no_sandbox: 1,
         windowless_rendering_enabled: 1,
         external_message_pump: 1,
@@ -153,6 +154,9 @@ pub fn start(gpu: Gpu, dir: &Path) -> Result<(WebHost, Chromium), WebError> {
         disable_signal_handlers: 1,
         ..Default::default()
     };
+    // Chromium's other processes run the helper, so they never reach the command line's parser.
+    let helper = helper_path()?;
+    settings.browser_subprocess_path = helper.to_string_lossy().as_ref().into();
     if cef::initialize(Some(args.as_main_args()), Some(&settings), Some(&mut app), std::ptr::null_mut()) != 1 {
         return Err(WebError::Failed("CefInitialize returned false".into()));
     }
@@ -167,6 +171,31 @@ pub fn start(gpu: Gpu, dir: &Path) -> Result<(WebHost, Chromium), WebError> {
             shutting_down: false,
         },
     ))
+}
+
+/// The helper Chromium runs its other processes with. On macOS, the bundle's base helper app,
+/// named for the bundle's main executable (CEF would otherwise name it for this one, which differs
+/// for the other executables in the bundle); Chromium finds its GPU, renderer and other variants
+/// beside it. Elsewhere, `vignette-native-helper` beside the executable.
+fn helper_path() -> Result<PathBuf, WebError> {
+    let exe = std::env::current_exe().map_err(|error| WebError::Failed(error.to_string()))?;
+    #[cfg(target_os = "macos")]
+    {
+        let frameworks = exe.parent().unwrap_or(Path::new(".")).join("../Frameworks");
+        let helper = std::fs::read_dir(&frameworks).ok().and_then(|entries| {
+            entries.flatten().find_map(|entry| {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                let stem = name.strip_suffix(" Helper.app")?;
+                Some(entry.path().join("Contents/MacOS").join(format!("{stem} Helper")))
+            })
+        });
+        helper.filter(|helper| helper.is_file()).ok_or(WebError::NotBundled(frameworks.join("<name> Helper.app")))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let helper = exe.with_file_name(format!("vignette-native-helper{}", std::env::consts::EXE_SUFFIX));
+        if helper.is_file() { Ok(helper) } else { Err(WebError::NotBundled(helper)) }
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -327,6 +356,12 @@ wrap_app! {
             ] {
                 command_line.append_switch(Some(&switch.into()));
             }
+            // With no display, Chromium renders through its headless platform; pages are
+            // offscreen either way.
+            #[cfg(target_os = "linux")]
+            if std::env::var_os("DISPLAY").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_none() {
+                command_line.append_switch_with_value(Some(&"ozone-platform".into()), Some(&"headless".into()));
+            }
             // Pages play media without a click, as OBS's browser source lets them.
             command_line.append_switch_with_value(
                 Some(&"autoplay-policy".into()),
@@ -384,7 +419,7 @@ wrap_render_handler! {
             }
             let handle = cef::osr_texture_import::SharedTextureHandle::new(info);
             // SAFETY: called inside CEF's paint callback with its current frame; the device is the
-            // runtime's Metal device, on the GPU CEF renders with.
+            // runtime's (Metal, Direct3D 12 or Vulkan), on the GPU CEF renders with.
             match unsafe { handle.import_texture(&self.paint.gpu.device, &self.paint.gpu.queue) } {
                 Ok(texture) => self.paint.video.present(VideoFrame::Texture { texture, premultiplied: true }),
                 Err(error) => tracing::warn!("importing a page's paint: {error}"),

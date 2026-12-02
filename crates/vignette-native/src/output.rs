@@ -27,8 +27,7 @@ pub struct OutputOptions {
     pub video_bitrate: usize,
     /// Audio bitrate, bits per second.
     pub audio_bitrate: usize,
-    /// FFmpeg's name for the H.264 encoder: `h264_videotoolbox` on macOS by default, else
-    /// `libx264`.
+    /// FFmpeg's name for the H.264 encoder. By default the first of [`ENCODERS`] that opens.
     pub encoder: Option<String>,
     /// Seconds between keyframes.
     pub keyframe_seconds: f64,
@@ -91,9 +90,11 @@ fn run(
         return;
     }
     ffmpeg::format::network::init();
+    // The encoder that opened, kept for every later session.
+    let mut encoder = options.encoder.clone();
     loop {
         report(connection, ConnectionPhase::Connecting, None);
-        let failure = match Session::open(options, width, height, frame_rate) {
+        let failure = match Session::open(options, &mut encoder, width, height, frame_rate) {
             Ok(mut session) => {
                 report(connection, ConnectionPhase::Open, None);
                 loop {
@@ -143,12 +144,117 @@ fn container(url: &str) -> Option<&'static str> {
     }
 }
 
-fn default_encoder() -> &'static str {
-    if cfg!(target_os = "macos") && ffmpeg::encoder::find_by_name("h264_videotoolbox").is_some() {
-        "h264_videotoolbox"
-    } else {
-        "libx264"
+/// The H.264 encoders tried, in order, when none is named: the platform's hardware encoders,
+/// then a software one. (The bundled FFmpeg is LGPL, without libx264; name it to use a build
+/// that has it.)
+pub const ENCODERS: &[&str] = if cfg!(target_os = "macos") {
+    &["h264_videotoolbox", "libopenh264", "libx264"]
+} else if cfg!(target_os = "windows") {
+    &["h264_nvenc", "h264_qsv", "h264_amf", "h264_mf", "libopenh264", "libx264"]
+} else {
+    &["h264_nvenc", "h264_qsv", "h264_amf", "libopenh264", "libx264"]
+};
+
+/// An open H.264 encoder and the picture format it takes.
+struct VideoEncoder {
+    codec: ffmpeg::Codec,
+    encoder: ffmpeg::encoder::Video,
+    format: ffmpeg::format::Pixel,
+}
+
+/// Opens `name`, or, with none, the first of [`ENCODERS`] that opens, and remembers it in `name`.
+fn open_video_encoder(
+    name: &mut Option<String>,
+    options: &OutputOptions,
+    width: u32,
+    height: u32,
+    frame_rate: f64,
+    global_header: bool,
+) -> Result<VideoEncoder, ffmpeg::Error> {
+    if let Some(name) = name.as_deref() {
+        return open_named_encoder(name, options, width, height, frame_rate, global_header);
     }
+    let mut last = ffmpeg::Error::EncoderNotFound;
+    for candidate in ENCODERS {
+        match open_named_encoder(candidate, options, width, height, frame_rate, global_header) {
+            Ok(encoder) => {
+                tracing::info!("encoding H.264 with {candidate}");
+                *name = Some((*candidate).to_owned());
+                return Ok(encoder);
+            }
+            Err(error) => {
+                tracing::debug!("H.264 encoder {candidate}: {error}");
+                last = error;
+            }
+        }
+    }
+    Err(last)
+}
+
+fn open_named_encoder(
+    name: &str,
+    options: &OutputOptions,
+    width: u32,
+    height: u32,
+    frame_rate: f64,
+    global_header: bool,
+) -> Result<VideoEncoder, ffmpeg::Error> {
+    use ffmpeg::format::Pixel;
+
+    let codec = ffmpeg::encoder::find_by_name(name).ok_or(ffmpeg::Error::EncoderNotFound)?;
+    // The canvas is NV12; encoders that do not take it get planar 4:2:0.
+    let takes_nv12 = codec.video()?.formats().is_none_or(|mut formats| formats.any(|format| format == Pixel::NV12));
+    let format = if takes_nv12 { Pixel::NV12 } else { Pixel::YUV420P };
+    let mut video = ffmpeg::codec::context::Context::new_with_codec(codec).encoder().video()?;
+    video.set_width(width);
+    video.set_height(height);
+    video.set_format(format);
+    video.set_time_base((1, VIDEO_TIME_BASE));
+    video.set_frame_rate(Some(frame_rate_rational(frame_rate)));
+    video.set_bit_rate(options.video_bitrate);
+    video.set_max_bit_rate(options.video_bitrate);
+    video.set_gop((frame_rate * options.keyframe_seconds).round().max(1.0) as u32);
+    video.set_max_b_frames(0);
+    video.set_colorspace(ffmpeg::color::Space::BT709);
+    video.set_color_range(ffmpeg::color::Range::MPEG);
+    if global_header {
+        video.set_flags(ffmpeg::codec::Flags::GLOBAL_HEADER);
+    }
+    // Live settings: constant bitrate, low latency, no lookahead.
+    let mut settings = ffmpeg::Dictionary::new();
+    match name {
+        "libx264" => {
+            settings.set("preset", "veryfast");
+            settings.set("tune", "zerolatency");
+        }
+        "h264_videotoolbox" => {
+            settings.set("realtime", "1");
+            settings.set("profile", "high");
+        }
+        "h264_nvenc" => {
+            settings.set("preset", "p4");
+            settings.set("tune", "ll");
+            settings.set("rc", "cbr");
+            settings.set("profile", "high");
+        }
+        "h264_qsv" => {
+            settings.set("preset", "veryfast");
+            settings.set("profile", "high");
+        }
+        "h264_amf" => {
+            settings.set("usage", "lowlatency");
+            settings.set("rc", "cbr");
+            settings.set("profile", "high");
+        }
+        "h264_mf" => {
+            settings.set("rate_control", "cbr");
+            settings.set("scenario", "live_streaming");
+        }
+        "libopenh264" => settings.set("rc_mode", "bitrate"),
+        _ => {}
+    }
+    let encoder = video.open_as_with(codec, settings)?;
+    Ok(VideoEncoder { codec, encoder, format })
 }
 
 /// A rational close to `rate`, for FFmpeg's frame rate: 30 is 30/1, 29.97 is 30000/1001.
@@ -168,46 +274,26 @@ struct Session {
     audio_index: usize,
     width: u32,
     height: u32,
+    /// The picture format the video encoder takes.
+    format: ffmpeg::format::Pixel,
     /// The pipeline time, in seconds, this session's timestamps start from.
     origin: Option<f64>,
 }
 
 impl Session {
-    #[allow(clippy::too_many_lines)]
-    fn open(options: &OutputOptions, width: u32, height: u32, frame_rate: f64) -> Result<Self, ffmpeg::Error> {
+    fn open(
+        options: &OutputOptions,
+        encoder: &mut Option<String>,
+        width: u32,
+        height: u32,
+        frame_rate: f64,
+    ) -> Result<Self, ffmpeg::Error> {
         let url = options.url.as_str();
         let mut output = open_output(url, container(url))?;
         let global_header = output.format().flags().contains(ffmpeg::format::Flags::GLOBAL_HEADER);
 
-        let name = match options.encoder.as_deref() {
-            Some(name) => name,
-            None => default_encoder(),
-        };
-        let codec = ffmpeg::encoder::find_by_name(name).ok_or(ffmpeg::Error::EncoderNotFound)?;
-        let mut video = ffmpeg::codec::context::Context::new_with_codec(codec).encoder().video()?;
-        video.set_width(width);
-        video.set_height(height);
-        video.set_format(ffmpeg::format::Pixel::NV12);
-        video.set_time_base((1, VIDEO_TIME_BASE));
-        video.set_frame_rate(Some(frame_rate_rational(frame_rate)));
-        video.set_bit_rate(options.video_bitrate);
-        video.set_max_bit_rate(options.video_bitrate);
-        video.set_gop((frame_rate * options.keyframe_seconds).round().max(1.0) as u32);
-        video.set_max_b_frames(0);
-        video.set_colorspace(ffmpeg::color::Space::BT709);
-        video.set_color_range(ffmpeg::color::Range::MPEG);
-        if global_header {
-            video.set_flags(ffmpeg::codec::Flags::GLOBAL_HEADER);
-        }
-        let mut video_options = ffmpeg::Dictionary::new();
-        if name == "libx264" {
-            video_options.set("preset", "veryfast");
-            video_options.set("tune", "zerolatency");
-        } else if name.ends_with("_videotoolbox") {
-            video_options.set("realtime", "1");
-            video_options.set("profile", "high");
-        }
-        let video = video.open_as_with(codec, video_options)?;
+        let VideoEncoder { codec, encoder: video, format } =
+            open_video_encoder(encoder, options, width, height, frame_rate, global_header)?;
         let video_index = {
             let mut stream = output.add_stream(codec)?;
             stream.set_parameters(&video);
@@ -243,7 +329,7 @@ impl Session {
             _ => {}
         }
         output.write_header_with(header)?;
-        Ok(Self { output, video, audio, video_index, audio_index, width, height, origin: None })
+        Ok(Self { output, video, audio, video_index, audio_index, width, height, format, origin: None })
     }
 
     fn write(&mut self, media: Media) -> Result<(), ffmpeg::Error> {
@@ -254,9 +340,14 @@ impl Session {
                 if pts < 0 {
                     return Ok(());
                 }
-                let mut picture = ffmpeg::frame::Video::new(ffmpeg::format::Pixel::NV12, self.width, self.height);
-                copy_plane(&mut picture, 0, &frame.y, self.width as usize, self.height as usize);
-                copy_plane(&mut picture, 1, &frame.uv, self.width as usize, self.height as usize / 2);
+                let (width, rows) = (self.width as usize, self.height as usize);
+                let mut picture = ffmpeg::frame::Video::new(self.format, self.width, self.height);
+                copy_plane(&mut picture, 0, &frame.y, width, rows);
+                if self.format == ffmpeg::format::Pixel::NV12 {
+                    copy_plane(&mut picture, 1, &frame.uv, width, rows / 2);
+                } else {
+                    split_chroma(&mut picture, &frame.uv, width / 2, rows / 2);
+                }
                 picture.set_pts(Some(pts));
                 self.video.send_frame(&picture)?;
                 self.drain_video()
@@ -352,6 +443,22 @@ fn open_output(url: &str, format: Option<&str>) -> Result<ffmpeg::format::contex
             }
         }
         Ok(ffmpeg::format::context::Output::wrap(context))
+    }
+}
+
+/// Splits NV12's interleaved chroma (`width` U, V pairs per row) into planar U and V.
+fn split_chroma(picture: &mut ffmpeg::frame::Video, uv: &[u8], width: usize, rows: usize) {
+    let (u_stride, v_stride) = (picture.stride(1), picture.stride(2));
+    for row in 0..rows {
+        let pairs = &uv[row * width * 2..(row + 1) * width * 2];
+        let u = &mut picture.data_mut(1)[row * u_stride..row * u_stride + width];
+        for (sample, pair) in u.iter_mut().zip(pairs.chunks_exact(2)) {
+            *sample = pair[0];
+        }
+        let v = &mut picture.data_mut(2)[row * v_stride..row * v_stride + width];
+        for (sample, pair) in v.iter_mut().zip(pairs.chunks_exact(2)) {
+            *sample = pair[1];
+        }
     }
 }
 

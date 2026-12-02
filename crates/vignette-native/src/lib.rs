@@ -138,14 +138,21 @@ impl NativeRuntimeBuilder {
     }
 }
 
-/// Where the runtime keeps files by default: `vignette/native` in the user's cache directory.
+/// Where the runtime keeps files by default: `vignette/native` in the user's cache directory:
+/// `%LOCALAPPDATA%` on Windows; elsewhere `$XDG_CACHE_HOME`, else `~/Library/Caches` on macOS and
+/// `~/.cache` on Linux.
 pub fn default_dir() -> PathBuf {
-    let cache = std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).or_else(|| {
-        std::env::var_os("HOME").map(|home| {
-            let home = PathBuf::from(home);
-            if cfg!(target_os = "macos") { home.join("Library/Caches") } else { home.join(".cache") }
-        })
-    });
+    let var = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty()).map(PathBuf::from);
+    let cache =
+        if cfg!(target_os = "windows") {
+            var("LOCALAPPDATA")
+        } else {
+            var("XDG_CACHE_HOME").or_else(|| {
+                var("HOME").map(|home| {
+                    if cfg!(target_os = "macos") { home.join("Library/Caches") } else { home.join(".cache") }
+                })
+            })
+        };
     cache.unwrap_or_else(std::env::temp_dir).join("vignette").join("native")
 }
 
