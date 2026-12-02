@@ -46,6 +46,9 @@ struct Args {
     /// Do not start Chromium: `browser`, `frame` and `text` sources fail.
     #[arg(long = "no-web")]
     no_web: bool,
+    /// Show the program in a window. Closing it closes only the preview.
+    #[arg(long)]
+    preview: bool,
 }
 
 /// Runs the command line with `plugins` registered after the built-ins, so they win per kind.
@@ -79,6 +82,22 @@ pub fn main_with(plugins: Vec<Arc<dyn SourcePlugin>>) -> ExitCode {
         }
     };
     #[cfg(feature = "web")]
+    let web_started = chromium.is_some();
+    #[cfg(not(feature = "web"))]
+    let web_started = false;
+    // The preview opens after Chromium starts; Chromium's pump then delivers its events.
+    let (mut preview, preview_sink) = if args.preview {
+        match crate::preview::Preview::new(&gpu, "Vignette Native", !web_started) {
+            Ok((preview, sink)) => (Some(preview), Some(sink)),
+            Err(error) => {
+                tracing::warn!("no preview: {error}");
+                (None, None)
+            }
+        }
+    } else {
+        (None, None)
+    };
+    #[cfg(feature = "web")]
     let stop_web = web.clone();
     let worker = std::thread::spawn(move || {
         let runtime = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
@@ -89,9 +108,9 @@ pub fn main_with(plugins: Vec<Arc<dyn SourcePlugin>>) -> ExitCode {
             }
         };
         #[cfg(feature = "web")]
-        let result = runtime.block_on(run(args, plugins, gpu, dir, web));
+        let result = runtime.block_on(run(args, plugins, gpu, dir, preview_sink, web));
         #[cfg(not(feature = "web"))]
-        let result = runtime.block_on(run(args, plugins, gpu, dir));
+        let result = runtime.block_on(run(args, plugins, gpu, dir, preview_sink));
         #[cfg(feature = "web")]
         if let Some(web) = stop_web {
             web.shutdown();
@@ -104,21 +123,48 @@ pub fn main_with(plugins: Vec<Arc<dyn SourcePlugin>>) -> ExitCode {
             }
         }
     });
+    // The main thread: Chromium and the preview window, until the worker is done (and Chromium,
+    // which the worker shuts down, has closed its pages).
+    #[cfg(feature = "web")]
+    let mut chromium = chromium;
+    loop {
+        #[cfg(feature = "web")]
+        let web_running = chromium.as_mut().is_some_and(crate::web::Chromium::step);
+        #[cfg(not(feature = "web"))]
+        let web_running = false;
+        if let Some(window) = preview.as_mut()
+            && !window.pump()
+        {
+            preview = None;
+        }
+        // Nothing left for the main thread, or the worker is done and Chromium has closed.
+        if !web_running && (preview.is_none() || worker.is_finished()) {
+            break;
+        }
+        std::thread::sleep(MAIN_INTERVAL);
+    }
     #[cfg(feature = "web")]
     if let Some(chromium) = chromium {
-        chromium.run();
+        chromium.finish();
     }
     worker.join().unwrap_or(ExitCode::FAILURE)
 }
+
+/// How often the main thread pumps Chromium and the preview.
+const MAIN_INTERVAL: std::time::Duration = std::time::Duration::from_millis(4);
 
 async fn run(
     args: Args,
     plugins: Vec<Arc<dyn SourcePlugin>>,
     gpu: Gpu,
     dir: PathBuf,
+    preview: Option<crate::preview::PreviewSink>,
     #[cfg(feature = "web")] web: Option<crate::web::WebHost>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let mut builder = NativeRuntime::builder().gpu(gpu).dir(dir);
+    if let Some(preview) = preview {
+        builder = builder.preview(preview);
+    }
     for plugin in plugins {
         builder = builder.plugin_arc(plugin);
     }

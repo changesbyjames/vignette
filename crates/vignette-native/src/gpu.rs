@@ -3,6 +3,10 @@
 /// A wgpu device and its queue. Cloning shares them.
 #[derive(Debug, Clone)]
 pub struct Gpu {
+    /// The instance the device was opened from, for surfaces such as the preview's.
+    pub instance: wgpu::Instance,
+    /// The adapter the device was opened on.
+    pub adapter: wgpu::Adapter,
     /// The device.
     pub device: wgpu::Device,
     /// Its queue.
@@ -32,6 +36,6 @@ impl Gpu {
             ..Default::default()
         }))
         .map_err(|error| GpuError(error.to_string()))?;
-        Ok(Self { device, queue })
+        Ok(Self { instance, adapter, device, queue })
     }
 }

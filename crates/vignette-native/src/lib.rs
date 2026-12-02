@@ -24,7 +24,7 @@ pub mod media;
 mod output;
 mod pipeline;
 pub mod plugin;
-mod preview;
+pub mod preview;
 pub mod sources;
 mod state;
 mod video;
@@ -54,6 +54,7 @@ pub struct NativeRuntimeBuilder {
     dir: Option<PathBuf>,
     output: Option<OutputOptions>,
     gpu: Option<Gpu>,
+    preview: Option<preview::PreviewSink>,
     #[cfg(feature = "web")]
     web: Option<web::WebHost>,
 }
@@ -91,6 +92,12 @@ impl NativeRuntimeBuilder {
         self
     }
 
+    /// Shows the program in this preview window ([`preview::Preview::new`]).
+    pub fn preview(mut self, preview: preview::PreviewSink) -> Self {
+        self.preview = Some(preview);
+        self
+    }
+
     /// Renders with this device instead of opening the default one.
     pub fn gpu(mut self, gpu: Gpu) -> Self {
         self.gpu = Some(gpu);
@@ -121,7 +128,7 @@ impl NativeRuntimeBuilder {
             gpu,
             dir,
             output: self.output,
-            preview: None,
+            preview: self.preview,
             #[cfg(feature = "web")]
             web: self.web,
         };

@@ -97,3 +97,15 @@ Running log of [plan 019](../../plans/019-native-runtime.md). Newest entries at 
   which ends the relay's subscription. `vignette-native-moq` is the runtime with it linked in.
 - With it the kitchen sink is complete: the shared broadcast plays in both scenes, about 8 s after
   start (the relay's connection and FFmpeg's probe of the stream), as it does in OBS.
+
+## 5. The preview window
+
+- `--preview` opens a window showing the program as composited, letterboxed; closing it closes only
+  the preview. The compositor presents each frame to the window's wgpu surface from its own thread
+  (no vsync wait, so the window never paces the program), in a non-sRGB format so the canvas's
+  gamma-encoded values show as they are.
+- The window is a plain AppKit `NSWindow` (objc2), not winit. With winit, CEF's pump delivered
+  AppKit's events, so winit never saw the application launch and never opened its window; creating
+  winit's event loop before CEF instead gave CEF an application object it stalled with. With
+  Chromium running, CEF's pump delivers the window's events; without it, `Preview::pump` does.
+- Chromium's `run` is now `step` and `finish`, so the main thread interleaves CEF and the preview.

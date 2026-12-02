@@ -31,7 +31,7 @@ use crate::gpu::Gpu;
 use crate::video::{CpuFrame, PixelFormat, VideoFrame, VideoOutput};
 
 /// How often the main thread pumps CEF and reads commands.
-const PUMP_INTERVAL: Duration = Duration::from_millis(4);
+pub const PUMP_INTERVAL: Duration = Duration::from_millis(4);
 
 /// Why Chromium is not available.
 #[derive(Debug, thiserror::Error)]
@@ -125,6 +125,9 @@ impl Drop for Page {
 pub struct Chromium {
     commands: Receiver<Command>,
     gpu: Gpu,
+    pages: HashMap<u64, Open>,
+    open_count: Rc<Cell<usize>>,
+    shutting_down: bool,
 }
 
 /// Loads and initializes CEF. Call it on the main thread, first thing.
@@ -154,7 +157,16 @@ pub fn start(gpu: Gpu, dir: &Path) -> Result<(WebHost, Chromium), WebError> {
         return Err(WebError::Failed("CefInitialize returned false".into()));
     }
     let (commands, receiver) = std::sync::mpsc::channel();
-    Ok((WebHost { commands, next: Arc::new(AtomicU64::new(1)) }, Chromium { commands: receiver, gpu }))
+    Ok((
+        WebHost { commands, next: Arc::new(AtomicU64::new(1)) },
+        Chromium {
+            commands: receiver,
+            gpu,
+            pages: HashMap::new(),
+            open_count: Rc::new(Cell::new(0)),
+            shutting_down: false,
+        },
+    ))
 }
 
 #[cfg(target_os = "macos")]
@@ -188,65 +200,70 @@ struct Open {
 impl Chromium {
     /// Pumps CEF and serves commands until [`WebHost::shutdown`], then closes every page and
     /// shuts CEF down.
-    pub fn run(self) {
-        let mut pages: HashMap<u64, Open> = HashMap::new();
-        let open_count = Rc::new(Cell::new(0usize));
-        let mut shutting_down = false;
-        loop {
-            cef::do_message_loop_work();
-            loop {
-                match self.commands.try_recv() {
-                    Ok(Command::Open(id, options)) if !shutting_down => {
-                        if let Some(open) = self.open(&options, &open_count) {
-                            pages.insert(id, open);
-                        }
-                    }
-                    Ok(Command::Open(..)) => {}
-                    Ok(Command::Navigate(id, url)) => {
-                        if let Some(frame) = pages.get(&id).and_then(|open| open.browser.main_frame()) {
-                            frame.load_url(Some(&url.as_str().into()));
-                        }
-                    }
-                    Ok(Command::Resize(id, width, height)) => {
-                        if let Some(open) = pages.get(&id) {
-                            open.size.set((width as i32, height as i32));
-                            if let Some(host) = open.browser.host() {
-                                host.was_resized();
-                            }
-                        }
-                    }
-                    Ok(Command::Script(id, code)) => {
-                        if let Some(frame) = pages.get(&id).and_then(|open| open.browser.main_frame()) {
-                            frame.execute_java_script(Some(&code.as_str().into()), None, 0);
-                        }
-                    }
-                    Ok(Command::Close(id)) => {
-                        if let Some(open) = pages.remove(&id)
-                            && let Some(host) = open.browser.host()
-                        {
-                            host.close_browser(1);
-                        }
-                    }
-                    Ok(Command::Shutdown) | Err(TryRecvError::Disconnected) => {
-                        if !shutting_down {
-                            shutting_down = true;
-                            for (_, open) in pages.drain() {
-                                if let Some(host) = open.browser.host() {
-                                    host.close_browser(1);
-                                }
-                            }
-                        }
-                        break;
-                    }
-                    Err(TryRecvError::Empty) => break,
-                }
-            }
-            if shutting_down && open_count.get() == 0 {
-                break;
-            }
+    pub fn run(mut self) {
+        while self.step() {
             std::thread::sleep(PUMP_INTERVAL);
         }
-        // Let the closed browsers' last tasks run.
+        self.finish();
+    }
+
+    /// One turn: pumps CEF once and carries out every waiting command. `false` once shut down and
+    /// every page has closed; then call [`finish`](Self::finish). For hosts that run their own
+    /// main-thread loop, such as the preview's.
+    pub fn step(&mut self) -> bool {
+        cef::do_message_loop_work();
+        loop {
+            match self.commands.try_recv() {
+                Ok(Command::Open(id, options)) if !self.shutting_down => {
+                    if let Some(open) = self.open(&options) {
+                        self.pages.insert(id, open);
+                    }
+                }
+                Ok(Command::Open(..)) => {}
+                Ok(Command::Navigate(id, url)) => {
+                    if let Some(frame) = self.pages.get(&id).and_then(|open| open.browser.main_frame()) {
+                        frame.load_url(Some(&url.as_str().into()));
+                    }
+                }
+                Ok(Command::Resize(id, width, height)) => {
+                    if let Some(open) = self.pages.get(&id) {
+                        open.size.set((width as i32, height as i32));
+                        if let Some(host) = open.browser.host() {
+                            host.was_resized();
+                        }
+                    }
+                }
+                Ok(Command::Script(id, code)) => {
+                    if let Some(frame) = self.pages.get(&id).and_then(|open| open.browser.main_frame()) {
+                        frame.execute_java_script(Some(&code.as_str().into()), None, 0);
+                    }
+                }
+                Ok(Command::Close(id)) => {
+                    if let Some(open) = self.pages.remove(&id)
+                        && let Some(host) = open.browser.host()
+                    {
+                        host.close_browser(1);
+                    }
+                }
+                Ok(Command::Shutdown) | Err(TryRecvError::Disconnected) => {
+                    if !self.shutting_down {
+                        self.shutting_down = true;
+                        for (_, open) in self.pages.drain() {
+                            if let Some(host) = open.browser.host() {
+                                host.close_browser(1);
+                            }
+                        }
+                    }
+                    break;
+                }
+                Err(TryRecvError::Empty) => break,
+            }
+        }
+        !(self.shutting_down && self.open_count.get() == 0)
+    }
+
+    /// Lets the closed pages' last tasks run, then shuts CEF down.
+    pub fn finish(self) {
         for _ in 0..50 {
             cef::do_message_loop_work();
             std::thread::sleep(PUMP_INTERVAL);
@@ -254,7 +271,8 @@ impl Chromium {
         cef::shutdown();
     }
 
-    fn open(&self, options: &PageOptions, open_count: &Rc<Cell<usize>>) -> Option<Open> {
+    fn open(&self, options: &PageOptions) -> Option<Open> {
+        let open_count = &self.open_count;
         let size = Rc::new(Cell::new((options.width.max(1) as i32, options.height.max(1) as i32)));
         let render = RenderHandlerBuilder::build(Paint {
             size: Rc::clone(&size),

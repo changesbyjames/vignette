@@ -95,7 +95,7 @@ fn composite(
     preview: Option<PreviewSink>,
     stop: &AtomicBool,
 ) {
-    let mut compositor = Compositor::new(gpu, width, height);
+    let mut compositor = Compositor::new(gpu.clone(), width, height);
     let mut frames: u64 = 0;
     while !stop.load(Ordering::Relaxed) {
         let due = start + Duration::from_secs_f64(frames as f64 / rate);
@@ -105,7 +105,7 @@ fn composite(
         let state = shared.current();
         let nv12 = compositor.render(&state, output.is_some());
         if let Some(preview) = &preview {
-            preview.show(compositor.canvas());
+            preview.show(&gpu, compositor.canvas());
         }
         shared.rendered.send_if_modified(|rendered| {
             let changed = *rendered != state.revision;
