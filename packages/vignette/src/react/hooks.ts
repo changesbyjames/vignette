@@ -48,6 +48,21 @@ export function useFrameUrl(frame: string, sourceId: string, build?: string): st
   return frameUrl(setup, frame, sourceId, build);
 }
 
+/**
+ * Says from a source's view whether it has drawn, for a `<Pending>` boundary waiting on the
+ * source: a video's first frame, a player's first picture. For plugins with
+ * `readiness: "reported"`; unmounting the view takes the report back.
+ */
+export function useSourceReady(sourceId: string, ready: boolean): void {
+  const { client } = useStreamContext();
+  useEffect(() => {
+    client.readiness.set(sourceId, ready);
+    return () => {
+      client.readiness.set(sourceId, undefined);
+    };
+  }, [client, sourceId, ready]);
+}
+
 /** A scene of the latest snapshot: `id`, else the snapshot's `activeScene`, else its first. */
 export function useScene(id?: string): SnapshotScene | undefined {
   return useStreamState((state) => selectScene(state.snapshot, id));

@@ -7,6 +7,7 @@ import type { DomSourcePlugin } from "../plugin.js";
  * `<Video>` as a `<video>` playing the downloaded asset. It keeps playing while its scene is
  * hidden; `restartOnShow` rewinds it each time it enters the shown scene, and a `media:restart`
  * event rewinds it on demand. Its sound plays through the target's mixer, which unmutes it.
+ * Inside a `<Pending>` it is ready once it has a frame to show.
  */
 export const videoDom: DomSourcePlugin<typeof Video> = {
   kind: "video",
@@ -35,6 +36,19 @@ export const videoDom: DomSourcePlugin<typeof Video> = {
       },
       event(event) {
         if (event.kind === "media:restart") restart();
+      },
+      ready(report) {
+        // HAVE_CURRENT_DATA: the frame at the playback position is decoded.
+        const check = () => {
+          report(video.readyState >= 2);
+        };
+        video.addEventListener("loadeddata", check);
+        video.addEventListener("emptied", check);
+        check();
+        return () => {
+          video.removeEventListener("loadeddata", check);
+          video.removeEventListener("emptied", check);
+        };
       },
       dispose() {
         video.pause();

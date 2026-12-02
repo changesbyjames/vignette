@@ -17,6 +17,13 @@ export interface ReactSourceViewProps<Def = unknown> {
  */
 export interface ReactSourcePlugin<Def = unknown> extends SourcePluginBase {
   readonly View: SourceView<Def>;
+  /**
+   * When a source of this kind is ready inside a `<Pending>` boundary. `live` (the default): as
+   * soon as the snapshot has it. `reported`: once its `View` says it has drawn, by calling
+   * `useSourceReady(source.id, true)`; until then, and whenever the view is unmounted or
+   * suspended, it is not.
+   */
+  readonly readiness?: "live" | "reported";
 }
 
 /** Declared as a method so its props are bivariant, like React's own event handler types. */

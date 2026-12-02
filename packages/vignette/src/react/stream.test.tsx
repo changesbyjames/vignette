@@ -14,7 +14,7 @@ import { createAsyncQueue, type AsyncQueue } from "../stream/async-queue.js";
 import type { SetupMessage, ShowEvent, StreamMessage } from "../stream/messages.js";
 import { encodeStreamMessageSse } from "../stream/sse-codec.js";
 import type { TargetStatus } from "../target/status.js";
-import { useStreamEvents, useStreamStatus } from "./hooks.js";
+import { useSourceReady, useStreamEvents, useStreamStatus } from "./hooks.js";
 import { useSourceMedia } from "./media.js";
 import type { ReactSourcePlugin } from "./plugin.js";
 import { Stage } from "./stage.js";
@@ -377,6 +377,84 @@ describe("<Stream> and <Stage>", () => {
     expect(voice?.muted).toBe(true);
     expect(beds[0]?.muted).toBe(true);
     expect(lastStatus()?.audio?.state).toBe("unavailable");
+  });
+
+  it("keeps a <Pending>'s old view mounted until the new view says it has drawn", async () => {
+    /** Each camera view's "first frame arrived", for the test to call. */
+    const draw = new Map<string, () => void>();
+    const CameraView: ReactSourcePlugin = {
+      kind: "camera",
+      readiness: "reported",
+      View: function Camera({ source }) {
+        const [drawn, setDrawn] = useState(false);
+        draw.set(source.id, () => {
+          setDrawn(true);
+        });
+        useSourceReady(source.id, drawn);
+        return <div data-camera={source.id} />;
+      },
+    };
+    const camera = (id: string): Source => ({
+      id,
+      kind: "camera",
+      props: {},
+      size: { width: 640, height: 360 },
+    });
+    /** One scene showing `id` in a boundary whose fallback is a color. */
+    const slot = (revision: number, id: string): StreamMessage => ({
+      kind: "update",
+      snapshot: {
+        revision,
+        id: "show",
+        canvas: { width: 1920, height: 1080 },
+        sources: [camera(id), color("badge", "#ffffff")],
+        scenes: [
+          {
+            id: "main",
+            items: [item("slot.content", id, 0)],
+            pending: [
+              {
+                id: "slot",
+                content: ["slot.content"],
+                at: 1,
+                fallback: [item("slot.fallback", "badge", 0)],
+                hold: "previous",
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const [container, queue] = stream({ sources: [CameraView] }, <Stage />);
+    const view = (id: string) => container.querySelector<HTMLElement>(`[data-camera='${id}']`);
+    /** Whether the stage shows the camera's layer, or has it placed but hidden. */
+    const layerShown = (id: string) =>
+      view(id)?.closest<HTMLElement>("[data-vignette-layer]")?.style.display === "block";
+
+    const stacking = (id: string) =>
+      Number(view(id)?.closest<HTMLElement>("[data-vignette-layer]")?.style.zIndex);
+
+    queue.push(setup());
+    queue.push(slot(1, "camera-a"));
+    await settle();
+    act(() => draw.get("camera-a")?.());
+    await settle();
+    const first = view("camera-a");
+    expect(layerShown("camera-a")).toBe(true);
+
+    queue.push(slot(2, "camera-b"));
+    await settle();
+    // The old view is the same element, still shown, stacked over the new one as it loads.
+    expect(view("camera-a")).toBe(first);
+    expect(layerShown("camera-a")).toBe(true);
+    expect(stacking("camera-a")).toBeGreaterThan(stacking("camera-b"));
+    expect(lastStatus()?.ready).toEqual({ "camera-b": false });
+
+    act(() => draw.get("camera-b")?.());
+    await settle();
+    expect(view("camera-a")).toBeNull();
+    expect(layerShown("camera-b")).toBe(true);
+    expect(lastStatus()?.ready).toEqual({ "camera-b": true });
   });
 
   it("throws a clear error without a QueryClientProvider", () => {

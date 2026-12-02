@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import type { AssetEntry } from "../core/assets.js";
-import type { Snapshot, Source } from "../core/snapshot.js";
+import type { Item, PendingBoundary, Snapshot, Source } from "../core/snapshot.js";
 import { createAsyncQueue } from "../stream/async-queue.js";
 import type { SetupMessage, ShowEvent, StreamMessage } from "../stream/messages.js";
 import { createAssetStore, type AssetStore } from "./asset-store.js";
@@ -432,6 +432,175 @@ describe("createTarget", () => {
     target.apply(setup([]));
     await waitFor(() => released.length === 1);
     expect(released).toEqual(["memory:logo.png"]);
+    await target.dispose();
+  });
+});
+
+/** One item as the medium was handed it: `<id>:<source>`, in brackets when hidden. */
+function drawn(snapshot: Snapshot): string[] {
+  return (snapshot.scenes[0]?.items ?? []).map((item) => {
+    const label = `${item.id}:${item.sourceId}`;
+    return item.visible ? label : `(${label})`;
+  });
+}
+
+function item(id: string, sourceId: string): Item {
+  const frame = { x: 0, y: 0, width: 10, height: 10 };
+  return {
+    id,
+    sourceId,
+    frame,
+    placement: {
+      destination: frame,
+      sourceCrop: { top: 0, right: 0, bottom: 0, left: 0 },
+      alignment: { horizontal: "center", vertical: "center" },
+    },
+    visible: true,
+    opacity: 1,
+    rotation: 0,
+  };
+}
+
+/** A snapshot whose one boundary, `slot`, shows `camera` over a backdrop, with a fallback. */
+function slotUpdate(
+  revision: number,
+  camera: string,
+  hold: PendingBoundary["hold"] = "previous",
+): StreamMessage {
+  return {
+    kind: "update",
+    snapshot: {
+      revision,
+      id: "show",
+      canvas: { width: 1920, height: 1080 },
+      sources: [source("bg"), source(camera), source("badge")],
+      scenes: [
+        {
+          id: "main",
+          items: [item("bg", "bg"), item("slot", camera)],
+          pending: [
+            {
+              id: "slot",
+              content: ["slot"],
+              at: 2,
+              fallback: [item("slot.fallback", "badge")],
+              hold,
+            },
+          ],
+        },
+      ],
+    },
+  };
+}
+
+/** A target whose cameras say when they have drawn. */
+function pendingHarness() {
+  const reports = new Map<string, (ready: boolean) => void>();
+  const renders: string[][] = [];
+  const disposed: string[] = [];
+  const target = createTarget({
+    kind: "test",
+    sources: [
+      {
+        kind: "test",
+        create: ({ id }): TargetHandle => ({
+          // Cameras draw when the test says so; everything else is ready once live.
+          ready: id.startsWith("camera")
+            ? (report) => {
+                reports.set(id, report);
+                report(false);
+                return () => reports.delete(id);
+              }
+            : undefined,
+          dispose() {
+            disposed.push(id);
+          },
+        }),
+      },
+    ],
+    update(snapshot) {
+      renders.push(drawn(snapshot));
+    },
+  });
+  return {
+    target,
+    disposed,
+    /** What the medium shows now. */
+    shown: () => renders.at(-1),
+    /** The medium drew a camera's first frame, or lost its picture. */
+    draw: async (id: string, ready = true) => {
+      await waitFor(() => reports.has(id));
+      reports.get(id)?.(ready);
+      await flush();
+    },
+  };
+}
+
+/** Lets the kernel's actors settle. */
+async function flush(): Promise<void> {
+  for (let turn = 0; turn < 5; turn += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+describe("createTarget with <Pending> boundaries", () => {
+  it("shows the fallback exactly while the content has not drawn", async () => {
+    const { target, shown, draw } = pendingHarness();
+    target.apply(setup());
+    target.apply(slotUpdate(1, "camera-a", "none"));
+    await target.settled(1);
+    await flush();
+    expect(shown()).toEqual(["bg:bg", "slot:camera-a", "slot.fallback:badge"]);
+    expect(target.status.ready).toEqual({ "camera-a": false });
+
+    await draw("camera-a");
+    expect(shown()).toEqual(["bg:bg", "slot:camera-a", "(slot.fallback:badge)"]);
+    expect(target.status.ready).toEqual({ "camera-a": true });
+
+    // A picture that goes away again brings the fallback back.
+    await draw("camera-a", false);
+    expect(shown()).toEqual(["bg:bg", "slot:camera-a", "slot.fallback:badge"]);
+    await target.dispose();
+  });
+
+  it("drops the old content at once without a hold", async () => {
+    const { target, shown, draw, disposed } = pendingHarness();
+    target.apply(setup());
+    target.apply(slotUpdate(1, "camera-a", "none"));
+    await draw("camera-a");
+
+    target.apply(slotUpdate(2, "camera-b", "none"));
+    await target.settled(2);
+    await flush();
+    expect(shown()).toEqual(["bg:bg", "slot:camera-b", "slot.fallback:badge"]);
+    expect(disposed).toContain("camera-a");
+    await target.dispose();
+  });
+
+  it("holds the content it showed until the new content has drawn, and never shows neither", async () => {
+    const { target, shown, draw, disposed } = pendingHarness();
+    target.apply(setup());
+    target.apply(slotUpdate(1, "camera-a"));
+    await draw("camera-a");
+    expect(shown()).toEqual(["bg:bg", "slot:camera-a", "(slot.fallback:badge)"]);
+
+    target.apply(slotUpdate(2, "camera-b"));
+    await target.settled(2);
+    await flush();
+    // The old camera stays, past the snapshot that removed it, over the new one as it loads.
+    expect(shown()).toEqual([
+      "bg:bg",
+      "slot:camera-b",
+      "slot~held:camera-a",
+      "slot.fallback:badge",
+    ]);
+    expect(target.status.ready).toEqual({ "camera-b": false });
+    expect(target.status.sources["camera-a"]).toBe("live");
+    expect(disposed).toEqual([]);
+
+    await draw("camera-b");
+    // Shown and removed in one render.
+    expect(shown()).toEqual(["bg:bg", "slot:camera-b", "(slot.fallback:badge)"]);
+    await waitFor(() => disposed.includes("camera-a"));
+    expect(target.status.sources["camera-a"]).toBeUndefined();
     await target.dispose();
   });
 });

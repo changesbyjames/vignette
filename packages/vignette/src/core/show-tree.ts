@@ -1,6 +1,13 @@
 import type { AudioChannel, Mix } from "./audio.js";
 import type { Size } from "./geometry.js";
-import type { Canvas, LayerProps, LayoutStyle, Source, SourceProps } from "./snapshot.js";
+import type {
+  Canvas,
+  LayerProps,
+  LayoutStyle,
+  PendingHold,
+  Source,
+  SourceProps,
+} from "./snapshot.js";
 
 /**
  * A source declared inline under a layer. Its ID is the layer's; its size depends on the layer's
@@ -21,10 +28,26 @@ export interface SourceRef {
   readonly ref: string;
 }
 
+/** Which side of a `<Pending>` boundary a layer is on: what it shows, or what shows meanwhile. */
+export type PendingPart = "content" | "fallback";
+
+/** The `<Pending>` boundary a layer belongs to, and as which part. */
+export interface BoundaryTag {
+  /** The boundary's key, unique in its scene. */
+  readonly key: string;
+  readonly part: PendingPart;
+  readonly hold: PendingHold;
+}
+
 interface LayoutNodeBase {
   readonly id: string;
   readonly style?: LayoutStyle;
   readonly layer: LayerProps;
+  /**
+   * Set on the topmost layers of a `<Pending>`'s children and of its fallback; every layer
+   * beneath them belongs to the same boundary.
+   */
+  readonly boundary?: BoundaryTag;
 }
 
 /** A layer that groups other layers for layout. It never becomes a target object. */

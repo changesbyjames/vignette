@@ -176,6 +176,14 @@ export const LayerPropsSchema = z
 /** A layer's presentation props, apart from its `id` and `style`. */
 export type LayerProps = z.output<typeof LayerPropsSchema>;
 
+/**
+ * What a pending boundary does with the content it showed while different content loads: `none`
+ * drops it at once; `previous` keeps showing it until the new content is ready.
+ */
+export const PendingHoldSchema = z.enum(["none", "previous"]);
+/** What a pending boundary does with the content it showed while different content loads. */
+export type PendingHold = z.output<typeof PendingHoldSchema>;
+
 // ---------------------------------------------------------------------------------------------
 // The snapshot: immutable compiled desired state, the payload of every `update` message.
 // ---------------------------------------------------------------------------------------------
@@ -243,15 +251,43 @@ export const ItemSchema = z
 export type Item = z.output<typeof ItemSchema>;
 
 /**
+ * One `<Pending>` boundary of a scene: where content may still be loading, and what to show
+ * meanwhile. The snapshot says only what the content and the fallback are; which of them shows is
+ * each target's own state, decided from whether its medium has drawn the content's sources.
+ *
+ * `content` names the boundary's items in the scene's `items`, so a target that knows nothing of
+ * boundaries draws the content and nothing else. `fallback` items are in no other list; a target
+ * stacks them at index `at` of `items` (above the content), hidden until it shows them. Their
+ * sources are in the snapshot's `sources` like any other.
+ */
+export const PendingBoundarySchema = z
+  .object({
+    /** The boundary's key: unique in the scene and stable across snapshots. */
+    id: StableIdSchema,
+    /** IDs of the scene's items that are this boundary's content. */
+    content: z.array(StableIdSchema).readonly(),
+    /** How many of the scene's `items` are drawn beneath the fallback. */
+    at: z.number().int().nonnegative(),
+    fallback: z.array(ItemSchema).readonly(),
+    hold: PendingHoldSchema,
+  })
+  .readonly();
+/** One `<Pending>` boundary of a scene. */
+export type PendingBoundary = z.output<typeof PendingBoundarySchema>;
+
+/**
  * One compiled scene: its items in rendering order, back to front, and `audio`, the sources with
  * no picture it places (heard while the scene is shown, never laid out). Absent when there are
- * none.
+ * none. `pending` lists the scene's `<Pending>` boundaries; it is optional so that targets from
+ * before boundaries, which drop it, draw each boundary's content as ordinary items, and snapshots
+ * from before them never carry it.
  */
 export const SnapshotSceneSchema = z
   .object({
     id: StableIdSchema,
     items: z.array(ItemSchema).readonly(),
     audio: z.array(StableIdSchema).readonly().optional(),
+    pending: z.array(PendingBoundarySchema).readonly().optional(),
   })
   .readonly();
 /** One compiled scene: its items in rendering order, back to front, and its pictureless sources. */

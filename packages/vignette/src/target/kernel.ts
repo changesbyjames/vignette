@@ -16,6 +16,7 @@ import {
   createKernelMachine,
   liveEntries,
   messageEvent,
+  readinessOf,
   type ApplyOutput,
   type SourceFailure,
   type ApplyPlan,
@@ -59,6 +60,13 @@ export interface TargetHandle {
   dispose?(): void | Promise<void>;
   /** A show event addressed to this source, or to no source in particular. */
   event?(event: ShowEvent): void | Promise<void>;
+  /**
+   * Says when the medium has drawn the source (its first frame), which is later than the handle
+   * existing: call `report` with the current state at once, and again whenever it changes. The
+   * kernel calls this only while a `<Pending>` boundary waits on the source, and calls the
+   * returned function when it stops waiting. A handle without it is ready as soon as it is live.
+   */
+  ready?(report: (ready: boolean) => void): () => void;
 }
 
 /** How a target creates a handle for each source of the plugin's kind. */
@@ -110,7 +118,10 @@ export interface CreateTargetOptions<
   /** Extends the base plugin context with medium-specific members. */
   context?(base: PluginContextBase): Context;
   /**
-   * Renders one snapshot into the medium. `handles` holds every live handle by source ID; a
+   * Renders one snapshot into the medium. The snapshot has no `<Pending>` boundaries left in it:
+   * the kernel resolved them into plain items, with held content still placed, content not yet
+   * ready hidden, and fallbacks placed and hidden unless they show; it calls `update` again, for
+   * the same revision, whenever a boundary shows something else. `handles` holds every live handle by source ID; a
    * source still `preparing` is absent, so the medium renders a placeholder until it arrives.
    * The kernel alone decides when a revision is settled: when the returned promise resolves
    * (or at once for `void`). A rejection is a failed apply of that revision. Snapshots are
@@ -168,9 +179,22 @@ export function createTarget<
     return options.context?.(base) ?? (base as Context);
   }
 
-  /** Disposes gone handles, updates changed ones, then renders; never rejects. */
+  /**
+   * Updates changed handles, renders, then disposes gone handles; never rejects. Gone handles go
+   * last so that what a handle feeds (a process an OBS input reads from) outlives the picture it
+   * was drawing: the medium has already stopped showing it, or swapped to what replaces it.
+   */
   async function apply(plan: ApplyPlan<Handle>): Promise<ApplyOutput> {
-    await Promise.all(plan.disposals.map(disposeHandle));
+    try {
+      return await render(plan);
+    } finally {
+      await Promise.all(plan.disposals.map(disposeHandle));
+    }
+  }
+
+  async function render(plan: ApplyPlan<Handle>): Promise<ApplyOutput> {
+    // A handle that fails to update is disposed and left out; the medium's own failure is the
+    // revision's.
     const handles = new Map(plan.handles);
     const failed: SourceFailure[] = [];
     for (const { id, handle, source } of plan.updates) {
@@ -242,6 +266,23 @@ export function createTarget<
         };
       }),
       apply: fromPromise(({ input }) => apply(input)),
+      watchReady: fromCallback(({ input, sendBack }) => {
+        // A handle whose `ready` throws never reports, so its boundary keeps its fallback.
+        let stopped = false;
+        const report = (ready: boolean) => {
+          if (!stopped) sendBack({ type: "ready", id: input.id, ready });
+        };
+        let stop: (() => void) | undefined = undefined;
+        try {
+          stop = input.handle.ready?.(report);
+        } catch {
+          stop = undefined;
+        }
+        return () => {
+          stopped = true;
+          void settle(() => stop?.());
+        };
+      }),
       connection: fromCallback(({ sendBack }) =>
         options.connection?.((connection) => {
           sendBack({ type: "connection", connection });
@@ -356,12 +397,15 @@ function statusOf<Handle extends TargetHandle>(snapshot: KernelSnapshot<Handle>)
     sources[id] = entry.status;
     if (entry.error !== undefined) sourceErrors[id] = entry.error;
   }
+  const ready: Record<string, boolean> = {};
+  for (const id of context.watched) ready[id] = readinessOf(context, id) === "ready";
   return {
     phase: phaseOf(snapshot, context),
     revision: { desired: context.desired, settled: context.settled },
     assets: context.assets,
     sources,
     sourceErrors,
+    ready,
     error: context.error,
     connection: context.connection,
     audio: context.audio,
@@ -391,7 +435,8 @@ function sameStatus(left: TargetStatus, right: TargetStatus): boolean {
     left.error === right.error &&
     left.connection === right.connection &&
     left.audio === right.audio &&
-    JSON.stringify(left.sources) === JSON.stringify(right.sources)
+    JSON.stringify(left.sources) === JSON.stringify(right.sources) &&
+    JSON.stringify(left.ready) === JSON.stringify(right.ready)
   );
 }
 

@@ -6,6 +6,7 @@ export {
   useScene,
   useSetup,
   useSnapshot,
+  useSourceReady,
   useStreamEvents,
   useStreamStatus,
 } from "./hooks.js";
