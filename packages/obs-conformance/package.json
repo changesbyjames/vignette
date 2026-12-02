@@ -14,7 +14,8 @@
     "generate": "node dist/cli.js generate",
     "record": "node dist/cli.js record",
     "check": "node dist/cli.js check",
-    "check:rust": "node dist/cli.js check --runtime \"../../target/debug/vignette-obs {stream} --obs-url {obs} --dir {dir} --status-json {sources}\""
+    "check:rust": "node dist/cli.js check --runtime \"../../target/debug/vignette-obs {stream} --obs-url {obs} --dir {dir} --status-json {sources}\"",
+    "check:rust-probe": "node dist/cli.js check plugin plugin-fallback --runtime \"../../target/debug/vignette-obs-probe {stream} --obs-url {obs} --dir {dir} --status-json\""
   },
   "dependencies": {
     "@msgpack/msgpack": "2.8.0",

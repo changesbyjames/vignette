@@ -46,6 +46,8 @@ Options:
   --dir <dir>          Keep the files OBS loads here, such as downloaded assets
                        (default: vignette/obs in the user's cache directory)
   --status-json        Also write each status change to stdout as one JSON line, for tools
+  --runtime <name>     node (default) or rust: the Rust runtime, from the platform's
+                       @strangecyan/vignette-obs-<os>-<arch> package or VIGNETTE_OBS_BINARY
   --help               Show this help`;
 
 export const PREVIEW_HELP = `Usage: vignette preview <stream-url> [options]
@@ -101,7 +103,12 @@ export interface ObsCommand {
   readonly dir?: string;
   /** `--status-json`: status changes as JSON lines on stdout. */
   readonly statusJson: boolean;
+  /** `--runtime`: this process (`node`), or the Rust binary (`rust`). */
+  readonly runtime: ObsRuntimeName;
 }
+
+/** Which OBS runtime `vignette obs` runs. */
+export type ObsRuntimeName = "node" | "rust";
 
 export interface PreviewCommand {
   readonly command: "preview";
@@ -161,7 +168,7 @@ const SPECS = {
   obs: {
     help: OBS_HELP,
     positional: "<stream-url>",
-    valueFlags: new Set(["--obs-url", "--password", "--dir"]),
+    valueFlags: new Set(["--obs-url", "--password", "--dir", "--runtime"]),
     repeatableFlags: new Set(["--source"]),
     switches: new Set(["--status-json"]),
   },
@@ -244,7 +251,14 @@ function obsCommand(parsed: ParsedCommand): ObsCommand {
     sources: parsed.repeated.get("--source") ?? [],
     dir: parsed.values.get("--dir"),
     statusJson: parsed.switches.has("--status-json"),
+    runtime: runtimeName(parsed.values.get("--runtime")),
   };
+}
+
+function runtimeName(value: string | undefined): ObsRuntimeName {
+  if (value === undefined || value === "node") return "node";
+  if (value === "rust") return "rust";
+  throw new Error(`--runtime must be node or rust; received '${value}'.`);
 }
 
 /** One scene or all of them, never both; the timeout must be a positive whole number of ms. */

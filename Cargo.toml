@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/vignette-obs", "crates/vignette-obs-cli", "xtask"]
+members = ["crates/vignette-obs", "crates/vignette-obs-cli", "crates/vignette-obs-probe", "xtask"]
 
 [workspace.package]
 version = "0.1.0"

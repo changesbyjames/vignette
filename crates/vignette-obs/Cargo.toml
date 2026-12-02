@@ -7,6 +7,8 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 readme = "README.md"
+# The planner fixtures are for this repository's tests, not for dependents.
+exclude = ["tests/fixtures"]
 keywords = ["obs", "obs-websocket", "broadcast", "vignette"]
 categories = ["multimedia", "api-bindings"]
 
@@ -43,6 +45,7 @@ tracing.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+proptest = "1"
 tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
