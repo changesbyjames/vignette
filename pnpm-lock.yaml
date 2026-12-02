@@ -144,6 +144,26 @@ importers:
         specifier: 8.1.4
         version: 8.1.4(@types/node@26.1.1)
 
+  npm/vignette-moq-obs-darwin-arm64: {}
+
+  npm/vignette-moq-obs-darwin-x64: {}
+
+  npm/vignette-moq-obs-linux-arm64: {}
+
+  npm/vignette-moq-obs-linux-x64: {}
+
+  npm/vignette-moq-obs-win32-x64: {}
+
+  npm/vignette-obs-darwin-arm64: {}
+
+  npm/vignette-obs-darwin-x64: {}
+
+  npm/vignette-obs-linux-arm64: {}
+
+  npm/vignette-obs-linux-x64: {}
+
+  npm/vignette-obs-win32-x64: {}
+
   packages/moq:
     dependencies:
       '@moq/watch':
@@ -174,6 +194,22 @@ importers:
       react-dom:
         specifier: 19.2.7
         version: 19.2.7(react@19.2.7)
+    optionalDependencies:
+      '@strangecyan/vignette-moq-obs-darwin-arm64':
+        specifier: workspace:*
+        version: link:../../npm/vignette-moq-obs-darwin-arm64
+      '@strangecyan/vignette-moq-obs-darwin-x64':
+        specifier: workspace:*
+        version: link:../../npm/vignette-moq-obs-darwin-x64
+      '@strangecyan/vignette-moq-obs-linux-arm64':
+        specifier: workspace:*
+        version: link:../../npm/vignette-moq-obs-linux-arm64
+      '@strangecyan/vignette-moq-obs-linux-x64':
+        specifier: workspace:*
+        version: link:../../npm/vignette-moq-obs-linux-x64
+      '@strangecyan/vignette-moq-obs-win32-x64':
+        specifier: workspace:*
+        version: link:../../npm/vignette-moq-obs-win32-x64
 
   packages/obs-conformance:
     dependencies:
@@ -183,6 +219,9 @@ importers:
       '@strangecyan/vignette':
         specifier: workspace:*
         version: link:../vignette
+      '@strangecyan/vignette-moq':
+        specifier: workspace:*
+        version: link:../moq
       obs-websocket-js:
         specifier: 5.0.8
         version: 5.0.8
@@ -208,9 +247,6 @@ importers:
 
   packages/vignette:
     dependencies:
-      obs-websocket-js:
-        specifier: 5.0.8
-        version: 5.0.8
       react-reconciler:
         specifier: 0.33.0
         version: 0.33.0(react@19.2.7)
@@ -254,6 +290,22 @@ importers:
       vite:
         specifier: 8.1.4
         version: 8.1.4(@types/node@26.1.1)
+    optionalDependencies:
+      '@strangecyan/vignette-obs-darwin-arm64':
+        specifier: workspace:*
+        version: link:../../npm/vignette-obs-darwin-arm64
+      '@strangecyan/vignette-obs-darwin-x64':
+        specifier: workspace:*
+        version: link:../../npm/vignette-obs-darwin-x64
+      '@strangecyan/vignette-obs-linux-arm64':
+        specifier: workspace:*
+        version: link:../../npm/vignette-obs-linux-arm64
+      '@strangecyan/vignette-obs-linux-x64':
+        specifier: workspace:*
+        version: link:../../npm/vignette-obs-linux-x64
+      '@strangecyan/vignette-obs-win32-x64':
+        specifier: workspace:*
+        version: link:../../npm/vignette-obs-win32-x64
 
 packages:
 

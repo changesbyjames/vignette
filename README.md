@@ -64,8 +64,8 @@ One package, Node 22 or newer. Subpath exports keep each environment's code sepa
 | `@strangecyan/vignette`             | show primitives, `compose`, `defineSource`, snapshot types, `createTarget`, `toSseEvent`, `fromSse`, `loadYoga` | Node, Bun, Deno, Workers, Electron |
 | `@strangecyan/vignette/react`       | `Stream`, `Stage`, hooks, the built-in views (`ColorView`, …); needs `@tanstack/react-query`                    | browsers                           |
 | `@strangecyan/vignette/dom`         | `domTarget` for pages without React, the built-in plugins (`colorDom`, …)                                       | browsers                           |
-| `@strangecyan/vignette/obs`         | `obsTarget`, the built-in plugins (`colorObs`, …)                                                               | Node, Bun, Electron main           |
-| `@strangecyan/vignette/obs/testing` | `FakeObs` and `ManualClock`, for testing OBS plugins and hosts                                                  | Node                               |
+| `@strangecyan/vignette/obs`         | `obsTarget`, which runs the Rust OBS runtime; `ObsPlugin`, `platformBinary`                                     | Node, Bun, Electron main           |
+| `@strangecyan/vignette/obs/testing` | `FakeObs`, an in-memory OBS for testing OBS runtimes and tools                                                  | Node                               |
 | `@strangecyan/vignette/frame`       | `frame`, for shows to import                                                                                    | Node and browsers                  |
 | `@strangecyan/vignette/frame/mount` | `mountFrames`, the frame page's entry; `bundle` imports it                                                      | browsers                           |
 | `@strangecyan/vignette/bundle`      | `bundle()`: frames page, frame bundle, hashed assets; `scanAssets`                                              | Node                               |
@@ -816,6 +816,14 @@ obs.follow(fromSse("https://show.example.com/stream")); // reconnects with backo
 
 or, equivalently, `npx vignette obs https://show.example.com/stream`.
 
+**The runtime is Rust.** `obsTarget` runs `vignette-obs`, the OBS runtime written in Rust
+(`crates/vignette-obs`, also a library crate for Rust programs), as a child process: stream messages
+go to its stdin, its status comes back on its stdout. npm installs the binary for your machine as an
+optional dependency, `@strangecyan/vignette-obs-<os>-<arch>` (macOS arm64 and x64, Linux x64 and
+arm64, Windows x64); `VIGNETTE_OBS_BINARY` points at another build. Closing its stdin, which
+`dispose()` does and the host process exiting does too, makes it dispose every source while OBS is
+still connected, then exit.
+
 **What it does.** Connects over obs-websocket, reads the current state of the scenes and inputs it
 manages, and converges them to each snapshot with a dependency-ordered plan: create inputs, create
 scenes, place and transform items, remove what is gone. Retries with backoff on transient errors.
@@ -836,7 +844,7 @@ size, because OBS is given a crop in source pixels computed from it:
 - a layer the canvas edge cuts, whose cut-off part is added to the crop;
 - a `contain` layer with a `rotation`, which would pivot elsewhere in OBS bounds;
 - a `cover` layer on an OBS older than 30.2 (obs-websocket 5.5.0), which cannot crop to bounds. The
-  target warns once (`console.warn`) when it meets such an OBS and the show has a `cover`.
+  runtime warns once (on stderr) when it meets such an OBS and the show has a `cover`.
 
 `stretch` never needs the size unless it is cropped or cut.
 
@@ -858,19 +866,16 @@ saves their paths in its scene collection and asks for any missing file when it 
 
 **Locations come from the stream.** The host published `serve.stream`, `serve.assets` and
 `serve.frames` when it composed; the target reads them from setup. Frame pages are opened at
-`serve.frames?frame=…&source=…&stream=serve.stream`. The only local options are overrides for
-networks where OBS reaches the host at a different address than the one published:
+`serve.frames?frame=…&source=…&stream=serve.stream`. The local options say where OBS is and what
+runs:
 
-| Option         | From the stream                 | Local override                                                     |
-| -------------- | ------------------------------- | ------------------------------------------------------------------ |
-| `assets.fetch` | `serve.assets`                  | any function from name and hash to bytes                           |
-| `dir`          |                                 | a directory; default `@strangecyan/vignette/obs` in the user cache |
-| `frames`       | `serve.frames` + `serve.stream` | any function from frame name and source ID to a URL                |
-| `sources`      |                                 | plugins for custom source kinds (section 7)                        |
-
-The remaining options are `url` (default `ws://127.0.0.1:4455`), `password`, `builtins` (as in
-section 7) and `retry` (reconnect backoff), plus `transport` and `clock` for tests, which
-`@strangecyan/vignette/obs/testing` fills with `FakeObs` and `ManualClock`.
+| Option     | Default                                                        |
+| ---------- | -------------------------------------------------------------- |
+| `url`      | `ws://127.0.0.1:4455`                                          |
+| `password` | none                                                           |
+| `dir`      | `vignette/obs` in the user cache: where the files OBS loads go |
+| `sources`  | source plugins besides the built-ins (section 7)               |
+| `binary`   | `VIGNETTE_OBS_BINARY`, then this platform's package            |
 
 There is no convention tier: the target never guesses a path, and it does not matter whether the
 stream came from a URL, a socket, or an in-process call.
@@ -1010,57 +1015,71 @@ with `useSourceMedia(source.id, { audio, video })`.
 
 ### OBS plugin
 
-An input kind plus settings. `create` may be asynchronous and own whatever it takes to produce them.
-A plugin that needs an external process starts it in `create` and stops it in `dispose`:
+OBS plugins are written in Rust, against the `vignette-obs` crate, and each runs as its own process:
+an executable the runtime starts and talks to over stdio, so it ships on its own and needs no ABI
+shared with the runtime. A plugin implements `ObsSourcePlugin`: `create` returns a handle whose
+`input()` is an OBS input kind plus settings. `create` may own whatever it takes to produce them; a
+plugin that needs an external process starts it in `create` and stops it in `dispose`, as the MoQ
+plugin does with its relay:
+
+```rust
+// packages/moq/obs-plugin/src/lib.rs (abridged)
+impl ObsSourcePlugin for MoqPlugin {
+    fn kind(&self) -> &str {
+        "moq"
+    }
+
+    fn create(&self, source: Source, context: PluginContext) -> BoxFuture<'_, Result<Box<dyn ObsHandle>, PluginError>> {
+        Box::pin(async move {
+            let moq: MoqProps = props(&source)?;
+            let address = format!("127.0.0.1:{}", context.port().await?);
+            // `moq … export rtmp --listen <address>`, supervised and restarted if it exits.
+            let relay = Relay::start(source.id.clone(), relay_args(&moq, &address), &address, context.cancel()).await?;
+            Ok(Box::new(MoqHandle { props: moq, address, relay, .. }) as Box<dyn ObsHandle>)
+        })
+    }
+}
+
+// The handle: an `ffmpeg_source` playing `rtmp://<address>/live/<broadcast>`; `update` restarts the
+// relay on the same port when what it subscribes to changes, `dispose` stops it.
+```
+
+The plugin's executable is one line, and `vignette_obs::process_plugin::serve` does the rest:
+
+```rust
+#[tokio::main]
+async fn main() {
+    vignette_obs::process_plugin::serve(vec![Arc::new(vignette_moq_obs::MoqPlugin)]).await;
+}
+```
+
+A handle whose `update` is left out is re-created when its props change: `create` runs again and the
+old handle is disposed, so a plugin that only maps props to settings needs nothing else.
+`audio: true` on the input says it plays sound: the runtime then converges the source's audio
+channel on it (volume, mute, balance, sync, monitoring, tracks and managed filters), and mutes it
+for a source without one.
+
+While `create` is pending the runtime reports the source as `preparing` and the rest of the scene
+converges around it. A failed `create` is a source-level error in status, not a crash. When the
+runtime shuts down it closes the plugin's stdin; the plugin disposes its handles and exits.
+
+A JavaScript package ships its plugin's binaries as per-platform optional dependencies, like
+`@strangecyan/vignette-moq-obs-<os>-<arch>`, and exports a reference to the one installed:
 
 ```ts
-// moq/obs.ts
-import type { ObsSourcePlugin } from "@strangecyan/vignette/obs";
-import type { Moq } from "./index.js";
+// @strangecyan/vignette-moq/obs
+import { platformBinary, type ObsPlugin } from "@strangecyan/vignette/obs";
 
-/** Relay the MoQ broadcast through the `moq` CLI as RTMP, which a stock media source plays. */
-export const moqObs: ObsSourcePlugin<typeof Moq> = {
-  kind: "moq",
-  async create(source, { port }) {
-    const address = `127.0.0.1:${await port()}`;
-    let relay = await startRelay(source.props, address); // `moq … export rtmp --listen <address>`
-    return {
-      input: {
-        kind: "ffmpeg_source",
-        settings: { input: `rtmp://${address}/live/moq`, is_local_file: false },
-      },
-      async update(next) {
-        await relay.stop();
-        relay = await startRelay(next.props, address); // same port: the input does not change
-      },
-      dispose: () => relay.stop(),
-    };
+export const moqObs: ObsPlugin = {
+  get binary() {
+    return platformBinary(import.meta.url, "@strangecyan/vignette-moq-obs", "vignette-moq-obs");
   },
 };
 ```
 
-For an OBS with the native `moq_source` input, the plugin is three lines.
-`@strangecyan/vignette-moq/obs` chooses between the two by `inputKinds`:
-
-```ts
-export const moqObsNative: ObsSourcePlugin<typeof Moq> = {
-  kind: "moq",
-  create: (source) => ({
-    input: {
-      kind: "moq_source",
-      settings: { url: source.props.url, broadcast: source.props.broadcast },
-    },
-  }),
-};
-```
-
-A handle without `update` is re-created when its props change: `create` runs again and the old
-handle is disposed, which is what makes the three-line form correct. `input.audio: true` says the
-input plays sound: the target then converges the source's audio channel on it (volume, mute,
-balance, sync, monitoring, tracks and managed filters), and mutes it for a source without one.
-
-While `create` is pending the target reports the source as `preparing` and the rest of the scene
-converges around it. A rejected `create` is a source-level error in status, not a crash.
+A Rust program can skip the process and register plugins in the runtime directly
+(`ObsRuntime::builder().plugin(MoqPlugin)`), or build its own `vignette-obs` with them compiled in
+(`vignette_obs_cli::main_with`).
 
 ### The plugin context
 
@@ -1118,20 +1137,17 @@ export const colorDom: DomSourcePlugin<typeof Color> = {
   },
 };
 
-// vignette/obs
-export const colorObs: ObsSourcePlugin<typeof Color> = {
-  kind: "color",
-  create: (source) => ({
-    input: {
-      kind: "color_source_v3",
-      settings: {
-        color: abgr(source.props.color),
-        width: source.size.width,
-        height: source.size.height,
-      },
-    },
-  }),
-};
+// vignette-obs (Rust): the OBS side of every built-in lives in the runtime crate
+impl ObsSourcePlugin for ColorPlugin {
+    fn kind(&self) -> &str { "color" }
+    fn create(&self, source: Source, _context: PluginContext) -> BoxFuture<'_, Result<Box<dyn ObsHandle>, PluginError>> {
+        Box::pin(async move {
+            let color: ColorProps = props(&source)?;
+            let settings = /* color: abgr(color.color), width, height */;
+            Ok(Box::new(FixedHandle { input: ObsInput { kind: "color_source_v3".into(), settings, audio: false } }) as Box<dyn ObsHandle>)
+        })
+    }
+}
 ```
 
 `Image` and `Video` use `assets.resolve`. `Browser` uses the laid-out size for its default viewport.
@@ -1146,12 +1162,12 @@ Plugins go to the target that runs them. Built-ins are present unless you say ot
 ```ts
 <Stream url="/stream" sources={[MoqView]} />                          // React
 domTarget(el, { sources: [moqDom] });                                 // DOM
-obsTarget({ url, password, sources: [moqObs, myBrowserObs] });       // later entries win per kind
-obsTarget({ url, password, sources: [colorObs], builtins: false });  // only what you list
+obsTarget({ url, password, sources: [moqObs] });                     // later entries win per kind
 ```
 
 ```sh
 npx vignette obs https://show.example.com/stream --source @strangecyan/vignette-moq/obs
+npx vignette obs https://show.example.com/stream --source ./target/release/my-obs-plugin
 ```
 
 A target checks each revision's source kinds against its plugins as it arrives. A revision using a

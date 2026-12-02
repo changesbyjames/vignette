@@ -124,7 +124,7 @@ impl ObsSourcePlugin for ImagePlugin {
     fn create(&self, source: Source, context: PluginContext) -> BoxFuture<'_, Result<Box<dyn ObsHandle>, PluginError>> {
         Box::pin(async move {
             let image: ImageProps = props(&source)?;
-            let file = context.resolve_asset(&image.src)?;
+            let file = context.resolve_asset(&image.src).await?;
             let mut settings = JsonObject::new();
             settings.insert("file".into(), file.to_string_lossy().into_owned().into());
             settings.insert("unload".into(), false.into());
@@ -180,7 +180,7 @@ impl ObsSourcePlugin for MediaPlugin {
     fn create(&self, source: Source, context: PluginContext) -> BoxFuture<'_, Result<Box<dyn ObsHandle>, PluginError>> {
         Box::pin(async move {
             let media: MediaProps = props(&source)?;
-            let file = context.resolve_asset(&media.src)?;
+            let file = context.resolve_asset(&media.src).await?;
             let mut settings = JsonObject::new();
             settings.insert("is_local_file".into(), true.into());
             settings.insert("local_file".into(), file.to_string_lossy().into_owned().into());

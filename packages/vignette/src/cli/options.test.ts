@@ -85,14 +85,7 @@ describe("parseCommandLine", () => {
       sources: [],
       dir: "cache",
       statusJson: false,
-      runtime: "node",
     });
-    expect(
-      parseCommandLine(["obs", "https://show.example.com/stream", "--runtime", "rust"]),
-    ).toMatchObject({ runtime: "rust" });
-    expect(() =>
-      parseCommandLine(["obs", "https://show.example.com/stream", "--runtime", "go"]),
-    ).toThrow("--runtime must be node or rust");
     expect(
       parseCommandLine(["obs", "https://show.example.com/stream", "--status-json"]),
     ).toMatchObject({ statusJson: true });

@@ -22,7 +22,7 @@ import type {
   StepFixture,
 } from "./fixture.js";
 import { FakeObsServer, type LoggedRequest } from "./obs-server.js";
-import { pluginModule } from "./plugins.js";
+import { pluginBinary } from "./plugins.js";
 import { RuntimeProcess, type StatusRecord, type StatusWait } from "./runtime.js";
 import {
   connectClient,
@@ -100,6 +100,7 @@ const STEP_TIMEOUT_MS = 30_000;
 /** Why a case cannot run against a real OBS, if it cannot. */
 function realObsBlocker(fixture: CaseFixture): string | undefined {
   if (fixture.fake !== undefined) return "it configures the fake OBS";
+  if (fixture.fakeOnly !== undefined) return fixture.fakeOnly;
   const step = fixture.steps.find(
     (candidate) => candidate.kind === "fail" || candidate.kind === "outage",
   );
@@ -206,7 +207,7 @@ class CaseRunner {
         stream: `${this.stream.origin}/stream`,
         obs: this.fake?.url ?? this.options.realObs?.url ?? "",
         dir: this.context.dir,
-        sources: (this.fixture.plugins ?? []).map(pluginModule),
+        sources: (this.fixture.plugins ?? []).map(pluginBinary),
       },
       this.options.cwd,
     );

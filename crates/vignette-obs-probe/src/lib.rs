@@ -110,7 +110,7 @@ impl ProbeState {
     /// Resolves the asset and writes the page, if the probe has them.
     async fn render(&mut self) -> Result<(), PluginError> {
         self.asset = match &self.probe.asset {
-            Some(asset) => Some(self.context.resolve_asset(asset)?.to_string_lossy().into_owned()),
+            Some(asset) => Some(self.context.resolve_asset(asset).await?.to_string_lossy().into_owned()),
             None => None,
         };
         if let Some(file) = &self.file {

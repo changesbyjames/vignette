@@ -1,0 +1,413 @@
+{
+  "recordedWith": "vignette obs (TypeScript reference runtime)",
+  "steps": [
+    {
+      "state": {
+        "programScene": "vignette/moq/main",
+        "scenes": {
+          "vignette/moq": {
+            "items": [
+              {
+                "source": "vignette/moq/camera",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/moq/main.bg",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/moq/main": {
+            "items": [
+              {
+                "source": "vignette/moq/main.bg",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1920,
+                  "boundsHeight": 1080,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/moq/camera",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": true,
+                  "positionX": 160,
+                  "positionY": 90,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_SCALE_OUTER",
+                  "boundsAlignment": 0,
+                  "boundsWidth": 1600,
+                  "boundsHeight": 900,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/moq/camera": {
+            "kind": "ffmpeg_source",
+            "settings": {
+              "input": "rtmp://127.0.0.1:{port}/live/studio%20cam",
+              "is_local_file": false,
+              "reconnect_delay_sec": 1,
+              "close_when_inactive": true
+            },
+            "audio": {
+              "muted": false,
+              "volumeDb": -3,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          },
+          "vignette/moq/main.bg": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4280948495,
+              "width": 1920,
+              "height": 1080
+            },
+            "filters": []
+          }
+        },
+        "files": {}
+      },
+      "commands": [],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "camera": "live",
+          "main.bg": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    },
+    {
+      "state": {
+        "programScene": "vignette/moq/main",
+        "scenes": {
+          "vignette/moq": {
+            "items": [
+              {
+                "source": "vignette/moq/camera",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/moq/main.bg",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/moq/main": {
+            "items": [
+              {
+                "source": "vignette/moq/main.bg",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1920,
+                  "boundsHeight": 1080,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/moq/camera",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": true,
+                  "positionX": 160,
+                  "positionY": 90,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_SCALE_OUTER",
+                  "boundsAlignment": 0,
+                  "boundsWidth": 1600,
+                  "boundsHeight": 900,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/moq/camera": {
+            "kind": "ffmpeg_source",
+            "settings": {
+              "input": "rtmp://127.0.0.1:{port}/live/studio%20cam",
+              "is_local_file": false,
+              "reconnect_delay_sec": 1,
+              "close_when_inactive": true
+            },
+            "audio": {
+              "muted": false,
+              "volumeDb": -3,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          },
+          "vignette/moq/main.bg": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4280948495,
+              "width": 1920,
+              "height": 1080
+            },
+            "filters": []
+          }
+        },
+        "files": {}
+      },
+      "commands": [],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "camera": "live",
+          "main.bg": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    },
+    {
+      "state": {
+        "programScene": "vignette/moq/main",
+        "scenes": {
+          "vignette/moq": {
+            "items": [
+              {
+                "source": "vignette/moq/camera",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/moq/main.bg",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/moq/main": {
+            "items": [
+              {
+                "source": "vignette/moq/main.bg",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1920,
+                  "boundsHeight": 1080,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/moq/camera",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": true,
+                  "positionX": 160,
+                  "positionY": 90,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_SCALE_OUTER",
+                  "boundsAlignment": 0,
+                  "boundsWidth": 1600,
+                  "boundsHeight": 900,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/moq/camera": {
+            "kind": "ffmpeg_source",
+            "settings": {
+              "input": "rtmp://127.0.0.1:{port}/live/studio%20cam",
+              "is_local_file": false,
+              "reconnect_delay_sec": 1,
+              "close_when_inactive": false
+            },
+            "audio": {
+              "muted": false,
+              "volumeDb": -3,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          },
+          "vignette/moq/main.bg": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4280948495,
+              "width": 1920,
+              "height": 1080
+            },
+            "filters": []
+          }
+        },
+        "files": {}
+      },
+      "commands": [],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "camera": "live",
+          "main.bg": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    },
+    {
+      "state": {
+        "programScene": "vignette/moq/main",
+        "scenes": {
+          "vignette/moq": {
+            "items": [
+              {
+                "source": "vignette/moq/main.bg",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/moq/main": {
+            "items": [
+              {
+                "source": "vignette/moq/main.bg",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1920,
+                  "boundsHeight": 1080,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/moq/main.bg": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4280948495,
+              "width": 1920,
+              "height": 1080
+            },
+            "filters": []
+          }
+        },
+        "files": {}
+      },
+      "commands": [],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.bg": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    }
+  ]
+}

@@ -63,7 +63,7 @@ impl ObsSourcePlugin for TextPlugin {
             let file = context.source_file(&source.id, ".html").await?;
             // Every text page hears every event; the name picks out this page's.
             let name = file.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
-            write_page(&file, &page_html(&render_page(&text, &context)?, &name)).await?;
+            write_page(&file, &page_html(&render_page(&text, &context).await?, &name)).await?;
             Ok(Box::new(TextHandle { file, name, size: source.size.clone(), source_id: source.id.clone(), context })
                 as Box<dyn ObsHandle>)
         })
@@ -88,7 +88,7 @@ impl ObsHandle for TextHandle {
             let text: TextProps = props(&source)?;
             let resized = !same_viewport(&self.size, &source.size);
             self.size = source.size.clone();
-            write_page(&self.file, &page_html(&render_page(&text, &self.context)?, &self.name)).await?;
+            write_page(&self.file, &page_html(&render_page(&text, &self.context).await?, &self.name)).await?;
             if resized {
                 return Ok(Updated::Applied);
             }
@@ -143,10 +143,10 @@ struct TextPage {
     text: String,
 }
 
-fn render_page(props: &TextProps, context: &PluginContext) -> Result<TextPage, PluginError> {
+async fn render_page(props: &TextProps, context: &PluginContext) -> Result<TextPage, PluginError> {
     let family = props.font.as_deref().map(text_font_family);
     let face = match (&props.font, &family) {
-        (Some(font), Some(family)) => font_face_css(family, &font_data_url(&context.resolve_asset(font)?)?),
+        (Some(font), Some(family)) => font_face_css(family, &font_data_url(&context.resolve_asset(font).await?)?),
         _ => String::new(),
     };
     let (box_css, text_css) = text_css(props, family.as_deref());

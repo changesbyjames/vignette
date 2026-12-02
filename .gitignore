@@ -17,3 +17,6 @@ examples/soak/public/
 
 # Cargo
 target/
+
+# Native binaries, built by scripts/native-packages.mjs
+npm/*/bin/

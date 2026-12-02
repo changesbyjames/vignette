@@ -1,5 +1,4 @@
 import { obsTarget } from "../obs/target.js";
-import type { ObsTransport } from "../obs/transport.js";
 import { connectStream } from "../stream/transport.js";
 import type { TargetConnection, TargetStatus } from "../target/status.js";
 import { loadPlugins } from "./load-plugins.js";
@@ -11,7 +10,7 @@ export interface RunObsOptions {
   /** obs-websocket URL; the target's default when omitted. */
   readonly obsUrl?: string;
   readonly password?: string;
-  /** Plugin module specifiers, resolved from the working directory. */
+  /** Plugin modules or executables, resolved from the working directory. */
   readonly sources: readonly string[];
   /** Keeps the files OBS loads here instead of the user's cache directory. */
   readonly dir?: string;
@@ -19,8 +18,6 @@ export interface RunObsOptions {
   readonly statusJson?: boolean;
   /** Runs until this aborts, then disposes the target. */
   readonly signal: AbortSignal;
-  /** Internal: how requests reach OBS. Tests pass `FakeObs`. */
-  readonly transport?: ObsTransport;
 }
 
 /**
@@ -34,7 +31,6 @@ export async function runObs(options: RunObsOptions): Promise<void> {
     password: options.password,
     sources: await loadPlugins([...options.sources], process.cwd()),
     dir: options.dir,
-    transport: options.transport,
   });
   let last = "";
   let lastRecord = "";

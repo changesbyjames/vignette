@@ -125,3 +125,36 @@ one without):
   pages keep following the stream; text and MoQ freeze), and the new process adopts everything. The
   same scenario with the TypeScript runtime, which adopts what the Rust runtime left; and both side
   by side.
+
+## 7. Rust only, in place (plan 018)
+
+The TypeScript OBS runtime is gone, with no fallback. `@strangecyan/vignette/obs`'s `obsTarget` runs
+`vignette-obs -` as a child process: each stream message goes to its stdin as a JSON line, and its
+`--status-json` lines come back as `TargetStatus`, with error messages turned back into `Error`s
+(the same `Error` for a repeated message, so status identity stays stable). Closing stdin is the
+shutdown signal on every platform (Windows has no SIGTERM): the runtime disposes every source while
+OBS is connected, closes its plugin processes' stdin so they do the same, and exits.
+
+- **No JavaScript OBS plugins.** `ObsSourcePlugin`, the built-in JS OBS plugins, the plugin host,
+  `--runtime`, and `obsTarget`'s `transport`, `clock`, `retry`, `frames`, `builtins` and
+  `assets.fetch` are removed. A plugin is an `ObsPlugin`, `{ binary }`: an executable speaking the
+  process plugin protocol. `vignette_obs::process_plugin::serve` is now its plugin side, so any Rust
+  `ObsSourcePlugin` becomes an executable in one line; context calls (`resolve_asset`,
+  `source_file`, `request`) go back to the runtime, so `resolve_asset` became async.
+- **MoQ is a separate Rust plugin**, `packages/moq/obs-plugin` (`vignette-moq-obs`), with only the
+  relay path: the native `moq_source` path is gone. It ports the JS relay exactly, down to the
+  stderr line the soak harness parses. `@strangecyan/vignette-moq/obs` exports `moqObs`, a reference
+  to the binary in this platform's `@strangecyan/vignette-moq-obs-*` package.
+- **Packaging.** `npm/` holds the ten platform packages (two binaries × macOS arm64 and x64, Linux
+  x64 and arm64, Windows x64) as workspace members and `optionalDependencies`, so the workspace
+  links them as npm installs them. `pnpm build` starts with `scripts/native-packages.mjs build`, so
+  building now needs a Rust toolchain. The OBS container image gets a Rust build stage.
+- **Tests.** The OBS unit tests went with the code they tested (planner, machine, executor, target);
+  the Rust tests, the recorded planner fixtures and the conformance harness cover it. The `runObs`
+  tests now drive a stand-in runtime script, which checks the stdin and stdout contract and the
+  shutdown without the Rust build. The harness gained a `moq` case: the real MoQ plugin against a
+  stand-in `moq` CLI.
+
+**Result:** all fifteen cases conform through `vignette obs` (the JS layer and the binary) and
+against the binary directly; the fourteen recorded before the cut-over are unchanged. No relay or
+plugin process outlives a run.

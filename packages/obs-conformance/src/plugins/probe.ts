@@ -1,7 +1,7 @@
 /**
  * The `probe` source kind: a third-party kind that exists to exercise everything an OBS plugin may
- * do, so a runtime's plugin host is measured like its built-ins. Its OBS plugin is
- * `probe-obs.ts`; a runtime loads it as it loads any `--source` module.
+ * do, so a runtime's plugin support is measured like its built-ins. Its OBS plugin is the Rust
+ * executable `vignette-obs-probe` (`crates/vignette-obs-probe`), which a runtime loads with `--source`.
  *
  * @module
  */

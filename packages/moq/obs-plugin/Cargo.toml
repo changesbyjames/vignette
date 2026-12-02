@@ -1,0 +1,25 @@
+[package]
+name = "vignette-moq-obs"
+description = "The Vignette `moq` source kind for OBS: a plugin that relays a Media over QUIC broadcast through the moq CLI as RTMP for a stock media source."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "vignette-moq-obs"
+path = "src/main.rs"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+vignette-obs.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.30", default-features = false, features = ["signal"] }
+
+[lints]
+workspace = true

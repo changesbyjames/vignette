@@ -86,6 +86,7 @@ export async function generateCase(
     description: conformanceCase.description,
     fake: conformanceCase.fake,
     plugins: conformanceCase.plugins,
+    fakeOnly: conformanceCase.fakeOnly,
     setup: { ...setup, serve: {} },
     steps,
   };

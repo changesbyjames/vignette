@@ -14,12 +14,12 @@
     "generate": "node dist/cli.js generate",
     "record": "node dist/cli.js record",
     "check": "node dist/cli.js check",
-    "check:rust": "node dist/cli.js check --runtime \"../../target/debug/vignette-obs {stream} --obs-url {obs} --dir {dir} --status-json {sources}\"",
-    "check:rust-probe": "node dist/cli.js check plugin plugin-fallback --runtime \"../../target/debug/vignette-obs-probe {stream} --obs-url {obs} --dir {dir} --status-json\""
+    "check:rust": "node dist/cli.js check --runtime \"../../target/release/vignette-obs {stream} --obs-url {obs} --dir {dir} --status-json {sources}\""
   },
   "dependencies": {
     "@msgpack/msgpack": "2.8.0",
     "@strangecyan/vignette": "workspace:*",
+    "@strangecyan/vignette-moq": "workspace:*",
     "obs-websocket-js": "5.0.8",
     "react": "19.2.7",
     "ws": "8.21.0",

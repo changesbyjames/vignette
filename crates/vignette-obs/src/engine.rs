@@ -87,12 +87,13 @@ impl ContextHost for Host {
         self.gate.borrow().kinds.clone().unwrap_or_default()
     }
 
-    fn resolve_asset(&self, name: &str) -> Result<PathBuf, PluginError> {
-        self.assets.resolve(name).map_err(PluginError::new)
+    fn resolve_asset(&self, name: &str) -> BoxFuture<'_, Result<PathBuf, PluginError>> {
+        let resolved = self.assets.resolve(name).map_err(PluginError::new);
+        Box::pin(async move { resolved })
     }
 
     fn frame_url(&self, frame: &str, source_id: &str, build: Option<&str>) -> Result<String, PluginError> {
-        frame_url(&self.serve.read().expect("serve"), frame, source_id, build).map_err(PluginError::new)
+        crate::plugin::frame_url(&self.serve.read().expect("serve"), frame, source_id, build).map_err(PluginError::new)
     }
 
     fn source_file(&self, source_id: &str, extension: &str) -> BoxFuture<'_, Result<PathBuf, PluginError>> {
@@ -135,45 +136,6 @@ impl ContextHost for Host {
     fn show(&self) -> Option<String> {
         self.show.read().expect("show").clone()
     }
-}
-
-/// `serve.frames?frame=…&source=…&stream=…`, and `&v=<build>`, as `frameUrl` in
-/// `target/plugins.ts` builds it.
-pub(crate) fn frame_url(serve: &Serve, frame: &str, source_id: &str, build: Option<&str>) -> Result<String, String> {
-    let (Some(frames), Some(stream)) = (&serve.frames, &serve.stream) else {
-        return Err(format!("MISSING_SERVE: frame \"{frame}\" needs serve.frames and serve.stream in the setup."));
-    };
-    let mut own = url::Url::parse(stream).map_err(|error| error.to_string())?;
-    set_param(&mut own, "source", source_id);
-    let mut url = url::Url::parse(frames).map_err(|error| error.to_string())?;
-    set_param(&mut url, "frame", frame);
-    set_param(&mut url, "source", source_id);
-    set_param(&mut url, "stream", own.as_str());
-    if let Some(build) = build {
-        set_param(&mut url, "v", build);
-    }
-    Ok(url.to_string())
-}
-
-/// `URLSearchParams.set`: replaces every value of `key` with one, in place of the first.
-fn set_param(url: &mut url::Url, key: &str, value: &str) {
-    let pairs: Vec<(String, String)> = url.query_pairs().map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
-    let mut replaced = false;
-    let mut next: Vec<(String, String)> = Vec::new();
-    for (k, v) in pairs {
-        if k == key {
-            if !replaced {
-                next.push((k, value.to_owned()));
-                replaced = true;
-            }
-        } else {
-            next.push((k, v));
-        }
-    }
-    if !replaced {
-        next.push((key.to_owned(), value.to_owned()));
-    }
-    url.query_pairs_mut().clear().extend_pairs(next);
 }
 
 /// A source's plugin, loaded once before its first create; a failed load is retried.
@@ -1253,6 +1215,8 @@ impl Engine {
         self.kernel = KernelState::Disposed;
         self.cancel.cancel();
         futures_util::future::join_all(cells.into_iter().map(dispose_cell)).await;
+        let plugins: Vec<Arc<dyn ObsSourcePlugin>> = self.slots.values().map(|slot| Arc::clone(&slot.plugin)).collect();
+        futures_util::future::join_all(plugins.iter().map(|plugin| plugin.shutdown())).await;
         self.drop_client();
         for (_, waiter) in self.waiters.drain(..) {
             let _ = waiter.send(Err("The runtime was disposed.".into()));
