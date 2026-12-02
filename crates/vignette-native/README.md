@@ -80,6 +80,12 @@ Chromium on purpose. On Linux the executables also need to find `libcef.so` and 
   active scene shows it, then the show mix's volume and limiter. 48 kHz stereo.
 - **Status** is `TargetStatus`, written by `--status-json` as `vignette-obs` writes it; a revision
   settles once a composited frame shows it; `connection` is the output's.
+- **The kernel** (`vignette_target::kernel`, shared with `vignette-obs`) follows the stream and
+  drives the sources, one task each; this crate is its `NativeMedium`: handles from the plugins,
+  each source's outputs kept across handles and fenced (a replaced handle's late frames are
+  dropped), and rendering hands the active scene to the compositor and the mixer.
+- **Frames** a source presents in memory go to the device's uploader thread, which uploads the
+  newest per source into its ring of textures; the compositor only binds and draws.
 
 A build with more plugins: `vignette_native::cli::main_with(vec![Arc::new(MyPlugin)])`, bundled with
 `vignette-native-bundle <executable>`.

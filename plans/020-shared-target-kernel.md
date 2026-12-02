@@ -1,6 +1,6 @@
 # Plan 020 — One target kernel for the Rust runtimes, schema validation, source surfaces
 
-Status: IN PROGRESS
+Status: DONE
 
 ## Why
 
@@ -63,6 +63,22 @@ fixed bugs one at a time that come from three structural causes:
 
 STOP if the OBS conformance harness fails in a way that needs a fixture change: that is a behaviour
 change for OBS users, to be decided, not absorbed.
+
+## Result
+
+- Phase 1: every message is validated where it is decoded; all conformance fixture messages pass,
+  property tests check bounds and ID syntax.
+- Phases 2–4: `vignette_target::kernel`; `vignette-native` (530 lines of engine) and
+  `vignette-obs` (1,350) are media. The randomized lifetime test runs against the kernel without a
+  GPU (2,000 streams) and against the native runtime (600); it found four kernel bugs on the way,
+  all fixed (a superseded failure shown as the source's state; a revision settling with an update
+  still queued; a superseded source skipped with events for it behind; status built per command,
+  quadratic in sources). The OBS conformance harness conforms unchanged, directly and through
+  `vignette obs`, after one fix the harness caught: renders wait for removed sources' disposals, so
+  a plugin's disposal reaches OBS while its input exists.
+- Phase 5: frames upload on one thread per device, not the compositor's: drawing 16 1080p videos at
+  60 fps takes 0.6 ms (was 5 ms). At the limit measured, 24 at 60 fps, throughput is as before
+  (about 59 fps): the upload is the same work, moved; its lock is wgpu's queue lock.
 
 ## Follow-ups
 

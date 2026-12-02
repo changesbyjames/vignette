@@ -74,16 +74,19 @@ never edit the generated files. `pnpm rust:check` runs fmt, clippy, tests and th
 `pnpm test:obs-conformance` runs the harness through `vignette obs`, and
 `pnpm test:obs-conformance:rust` against the binary directly.
 
-`crates/vignette-target` holds what every Rust target shares: the stream types and readers, the
-status, the asset store and the text page. `crates/vignette-native` (plan 019) is an experimental
-runtime that replaces OBS itself: wgpu compositing, CEF for pages, FFmpeg for decoding and encoding,
-publishing to RTSP. It and `packages/moq/native-plugin` are not default workspace members (they need
-FFmpeg's libraries, Ninja, and download CEF): build them with `-p`. `pnpm dist:native`
-(`scripts/native-dist.mjs`) builds a platform's self-contained archive from pinned inputs
-(`crates/vignette-native/packaging/`); `.github/workflows/native.yml` builds all five. Its tests
-need a GPU; `scripts/native-bench.mjs` measures scaling and `crates/vignette-target/fuzz` holds
-cargo-fuzz targets for the stream (nightly). `packages/moq/relay` is the MoQ relay both `moq`
-plugins share.
+`crates/vignette-target` holds what every Rust target shares: the stream types and readers (every
+message validated against the exported schema where it is decoded), the status, the asset store, the
+text page, and the target kernel (plan 020): `vignette_target::kernel` follows streams, stages
+assets, runs one task per source, and renders through a `Medium`. `vignette-obs` (`ObsMedium`) and
+`vignette-native` (`NativeMedium`) are media; neither has an engine of its own.
+`crates/vignette-native` (plan 019) is an experimental runtime that replaces OBS itself: wgpu
+compositing, CEF for pages, FFmpeg for decoding and encoding, publishing to RTSP. It and
+`packages/moq/native-plugin` are not default workspace members (they need FFmpeg's libraries, Ninja,
+and download CEF): build them with `-p`. `pnpm dist:native` (`scripts/native-dist.mjs`) builds a
+platform's self-contained archive from pinned inputs (`crates/vignette-native/packaging/`);
+`.github/workflows/native.yml` builds all five. Its tests need a GPU; `scripts/native-bench.mjs`
+measures scaling and `crates/vignette-target/fuzz` holds cargo-fuzz targets for the stream
+(nightly). `packages/moq/relay` is the MoQ relay both `moq` plugins share.
 
 `packages/moq` (`@strangecyan/vignette-moq`) and `examples/*` use only `@strangecyan/vignette`'s
 public entries, like any other consumer. So does `packages/obs-conformance` (private), the black-box

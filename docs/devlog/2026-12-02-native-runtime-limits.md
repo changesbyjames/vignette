@@ -240,3 +240,31 @@ Bitrate barely affects CPU or encode time: encoding is VideoToolbox's hardware. 
 - items and audible channels.
 
 The benchmarks read these, and so can anyone watching a running show.
+
+## Addendum: after plan 020
+
+[Plan 020](../../plans/020-shared-target-kernel.md) moved both Rust runtimes onto one kernel,
+validated messages where they are decoded, and moved frame uploads off the compositor's thread.
+
+| Measure                         | Before plan 020 | After                                                |
+| ------------------------------- | --------------- | ---------------------------------------------------- |
+| Draw, 16 1080p videos at 60 fps | 4.98 ms         | 0.57–0.78 ms                                         |
+| Draw, 32 720p videos at 30 fps  | 6.3 ms          | 1.2 ms                                               |
+| 24 1080p videos at 60 fps       | 59.0 fps        | 58.8–59.0 fps (one run of four: 54)                  |
+| Settle, 24 1080p videos         | 498 ms          | 216–238 ms (renders no longer wait for every create) |
+| Settle, 10,000 colour sources   | 484 ms          | 580 ms                                               |
+| Memory, 50 image sources        | 499 MB          | 346 MB (no copy of the pixels kept)                  |
+
+What changed in behaviour, for both runtimes:
+
+- **A message outside the schema is malformed.** A bounded number out of range, an ID that is not a
+  stable ID, or a duplicate source, scene or filter ID ends the stream with an error, as an
+  undecodable message does. (`mix: null`, which the composer never writes, is one: test streams that
+  sent it now fail.)
+- **Events wait for their source.** An event for a source the preceding update declares is delivered
+  after the source is created; before, it was dropped when the source was not live yet.
+- **A revision settles with the sources live when it renders**, and again as creates finish, as the
+  TypeScript kernel and the OBS runtime already did; the native runtime used to wait for every
+  create.
+- **A failed update leaves no handle** in the native runtime too: the source is in error until its
+  props change.
