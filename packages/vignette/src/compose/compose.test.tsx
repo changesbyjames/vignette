@@ -9,7 +9,7 @@ import type { LayoutEngine, LayoutRecord } from "../core/layout/layout-engine.js
 import type { Size } from "../core/geometry.js";
 import type { LayoutNode } from "../core/show-tree.js";
 import type { Snapshot } from "../core/snapshot.js";
-import { Layer, Scene, Show, Use } from "../react-authoring/elements.js";
+import { Layer, Pending, Scene, Show, Use } from "../react-authoring/elements.js";
 import type { StreamMessage } from "../stream/messages.js";
 import { compose } from "./compose.js";
 
@@ -69,6 +69,94 @@ describe("compose", () => {
     });
     expect(await next(iterator)).toEqual({ kind: "update", snapshot });
     controller.abort();
+    composer.dispose();
+  });
+
+  it("compiles a <Pending> around a layer's source without changing what it wraps", async () => {
+    const plain = compose(slotShow("camera-a", false));
+    const bounded = compose(slotShow("camera-a", true));
+
+    const [without] = (await plain.ready()).scenes;
+    const [scene] = (await bounded.ready()).scenes;
+
+    // The items are the ones the show has without the boundary: a target that knows nothing of
+    // boundaries draws the same picture.
+    expect(scene?.items).toEqual(without?.items);
+    expect(scene?.items[1]).toMatchObject({ id: "slot", sourceId: "camera-a", opacity: 0.5 });
+    expect(scene?.pending).toEqual([
+      {
+        id: "slot.pending.0",
+        content: ["slot"],
+        at: 2,
+        fallback: [
+          expect.objectContaining({
+            id: "slot.pending.0.fallback",
+            frame: { x: 0, y: 0, width: 640, height: 360 },
+            opacity: 0.5,
+          }),
+        ],
+        hold: "previous",
+      },
+    ]);
+    plain.dispose();
+    bounded.dispose();
+  });
+
+  it("looks through a <Pending> around layers, and lays its fallback over their parent", async () => {
+    // The same two layers in a row, with and without a boundary around them.
+    const layers = (
+      <>
+        <Layer style={{ flex: 1 }}>
+          <Color color="#111111" />
+        </Layer>
+        <Layer style={{ flex: 1 }}>
+          <Color color="#222222" />
+        </Layer>
+      </>
+    );
+    const show = (pending: boolean) => (
+      <Show id="weekly" canvas={canvas}>
+        <Scene id="main">
+          <Layer style={{ flex: 1, flexDirection: "row" }}>
+            {pending ? <Pending fallback={<Color color="#ffffff" />}>{layers}</Pending> : layers}
+          </Layer>
+        </Scene>
+      </Show>
+    );
+    const plain = compose(show(false));
+    const bounded = compose(show(true));
+
+    const [without] = (await plain.ready()).scenes;
+    const [scene] = (await bounded.ready()).scenes;
+
+    expect(scene?.items).toEqual(without?.items);
+    expect(scene?.items.map((item) => item.id)).toEqual(["main.0.0", "main.0.1"]);
+    expect(scene?.pending).toMatchObject([
+      {
+        id: "main.0.pending.0",
+        content: ["main.0.0", "main.0.1"],
+        at: 2,
+        fallback: [{ frame: { x: 0, y: 0, width: 1280, height: 720 } }],
+        hold: "none",
+      },
+    ]);
+    plain.dispose();
+    bounded.dispose();
+  });
+
+  it("refuses a <Pending> inside another's fallback", async () => {
+    const composer = compose(
+      slotShow(
+        "camera-a",
+        true,
+        <Pending fallback={<Color color="#ffffff" />}>
+          <Color color="#123456" />
+        </Pending>,
+      ),
+    );
+
+    await expect(composer.ready()).rejects.toThrow();
+    expect(composer.status.diagnostics).toMatchObject([{ code: "NESTED_PENDING" }]);
     composer.dispose();
   });
 
@@ -657,6 +745,32 @@ function KindShow(props: StoreShowProps) {
           ) : (
             <Color color={value === "color" ? "#111111" : value} />
           )}
+        </Layer>
+      </Scene>
+    </Show>
+  );
+}
+
+/** A show whose middle layer shows `camera` inside a `<Pending>`, or without one. */
+function slotShow(camera: string, pending: boolean, fallback = <Color color="#ffffff" />) {
+  const source = <Browser id={camera} url={`https://example.com/${camera}`} />;
+  return (
+    <Show id="weekly" canvas={canvas}>
+      <Scene id="main">
+        <Layer style={{ position: "absolute", width: "100%", height: "100%" }}>
+          <Color color="#000000" />
+        </Layer>
+        <Layer id="slot" style={{ width: 640, height: 360 }} fit="contain" opacity={0.5}>
+          {pending ? (
+            <Pending hold="previous" fallback={fallback}>
+              {source}
+            </Pending>
+          ) : (
+            source
+          )}
+        </Layer>
+        <Layer style={{ position: "absolute", width: 10, height: 10 }}>
+          <Color color="#00ff00" />
         </Layer>
       </Scene>
     </Show>

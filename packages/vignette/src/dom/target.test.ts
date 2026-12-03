@@ -80,7 +80,9 @@ describe("domTarget", () => {
     target.apply(setup());
     target.apply(showSnapshot(1, "main"));
     await target.settled(1);
-    await waitFor(() => container.querySelectorAll("iframe").length === 1);
+    await waitFor(
+      () => container.querySelectorAll("iframe").length === 1 && target.status.phase === "settled",
+    );
 
     const wrapper = container.querySelector<HTMLElement>("[data-vignette-layer='main.chat']");
     expect(wrapper?.style).toMatchObject({

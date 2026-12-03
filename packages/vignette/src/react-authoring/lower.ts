@@ -8,7 +8,9 @@ import { isStableId, STABLE_ID_RULE } from "../core/ids.js";
 import type {
   GroupLayoutNode,
   InlineSource,
+  BoundaryTag,
   LayoutNode,
+  PendingPart,
   ShowTree,
   ShowTreeScene,
   SourceRef,
@@ -17,8 +19,10 @@ import {
   CanvasSchema,
   LayerPropsSchema,
   LayoutStyleSchema,
+  PendingHoldSchema,
   type Canvas,
   type LayoutStyle,
+  type PendingHold,
   type Source,
   type SourceProps,
 } from "../core/snapshot.js";
@@ -26,6 +30,8 @@ import type {
   HostContainer,
   HostNode,
   LayerHostNode,
+  FallbackHostNode,
+  PendingHostNode,
   SceneHostNode,
   ShowHostNode,
   SourceHostNode,
@@ -59,6 +65,8 @@ interface LowerContext {
 interface LayerScope {
   readonly sceneId: string;
   readonly rooted: boolean;
+  /** The part of a `<Pending>` the layer is inside, if any. */
+  readonly pending?: PendingPart;
 }
 
 /** The fields every lowered layer has, whether it groups layers or places a source. */
@@ -138,7 +146,8 @@ function lowerScene(node: SceneHostNode, context: LowerContext): ShowTreeScene |
 
 /**
  * Lowers the layers under a scene or group layer. Siblings are indexed among layers only, and
- * hidden layers keep their index, so a suspended layer does not shift its siblings' IDs.
+ * hidden layers keep their index, so a suspended layer does not shift its siblings' IDs. A
+ * `<Pending>` is looked through: its children are indexed as if it were not there.
  */
 function lowerLayers(
   nodes: readonly HostNode[],
@@ -147,17 +156,150 @@ function lowerLayers(
   scope: LayerScope,
   context: LowerContext,
 ): LayoutNode[] {
-  const lowered: LayoutNode[] = [];
-  let index = 0;
+  return lowerEntries(
+    expand(nodes, parentId, scope, context),
+    parentId,
+    parentPath,
+    scope,
+    context,
+  );
+}
+
+/** One child of a scene or layer once its `<Pending>`s are looked through. */
+interface Entry {
+  readonly node: HostNode;
+  /** The boundary the child is content of, or whose fallback it is. */
+  readonly boundary?: BoundaryTag;
+  /** The child's `<Pending>` is hidden (suspended in the composer), so the child is too. */
+  readonly hidden: boolean;
+}
+
+/**
+ * The children of a scene or layer with each `<Pending>` replaced by what it holds: its
+ * children, as content of the boundary, then its fallback. A boundary's key is
+ * `<parent>.pending.<n>`, counted among the parent's boundaries. A `<Pending>` inside another's
+ * children or fallback is refused: a fallback that could itself be pending has nothing to fall
+ * back to, and content with a boundary of its own would have two fallbacks answering for it.
+ */
+function expand(
+  nodes: readonly HostNode[],
+  parentId: string,
+  scope: LayerScope,
+  context: LowerContext,
+): Entry[] {
+  const entries: Entry[] = [];
+  let boundaries = 0;
   for (const node of nodes) {
-    if (node.type !== "layer") {
-      if (!node.hidden) misplaced(node, parentPath, "A scene holds only layers.", context);
+    if (node.type !== "pending") {
+      entries.push({ node, hidden: false });
       continue;
     }
-    pushDefined(lowered, lowerLayer(node, `${parentId}.${String(index)}`, scope, context));
-    index += 1;
+    const key = `${parentId}.pending.${String(boundaries++)}`;
+    const hold = boundaryHold(node, key, scope, context);
+    if (hold === undefined) continue;
+    // Content first, then the fallback, which is stacked above it.
+    const fallbacks = node.children.filter((child) => child.type === "fallback");
+    for (const child of node.children) {
+      if (child.type === "fallback") continue;
+      if (child.type === "pending") {
+        // Refused here, because `lowerEntries` would only call it misplaced.
+        const nested = `${parentId}.pending.${String(boundaries++)}`;
+        boundaryHold(child, nested, { ...scope, pending: "content" }, context);
+        continue;
+      }
+      entries.push({ node: child, boundary: { key, part: "content", hold }, hidden: node.hidden });
+    }
+    for (const child of fallbacks) {
+      entries.push({ node: child, boundary: { key, part: "fallback", hold }, hidden: node.hidden });
+    }
+  }
+  return entries;
+}
+
+/** What each part of a `<Pending>` is called in a diagnostic. */
+const PART_NAMES = { content: "children", fallback: "fallback" } as const;
+
+/** The boundary's `hold`, or undefined, with a diagnostic, when the boundary cannot be one. */
+function boundaryHold(
+  node: PendingHostNode,
+  key: string,
+  scope: LayerScope,
+  context: LowerContext,
+): PendingHold | undefined {
+  const path = `scene.${scope.sceneId}.layer.${key}`;
+  if (scope.pending !== undefined) {
+    context.diagnostics.push(
+      diagnostic(
+        "NESTED_PENDING",
+        "error",
+        path,
+        `A <Pending> is inside the ${PART_NAMES[scope.pending]} of another <Pending>; boundaries do not nest.`,
+        [key],
+      ),
+    );
+    return undefined;
+  }
+  return parseInto(PendingHoldSchema, node.props.hold ?? "none", `${path}.hold`, context);
+}
+
+/** Lowers expanded children that are layers or fallbacks; anything else is misplaced. */
+function lowerEntries(
+  entries: readonly Entry[],
+  parentId: string,
+  parentPath: string,
+  scope: LayerScope,
+  context: LowerContext,
+): LayoutNode[] {
+  const lowered: LayoutNode[] = [];
+  let index = 0;
+  for (const entry of entries) {
+    // A fallback becomes its boundary's overlay; a layer takes the next index among layers, and
+    // inside a boundary the scope that refuses another; anything else visible is misplaced.
+    const { node, boundary } = entry;
+    if (node.type === "fallback") {
+      const fallback = lowerFallback(node, boundary, scope, context);
+      if (fallback !== undefined) lowered.push(tagged(fallback, entry));
+    } else if (node.type === "layer") {
+      const inner = boundary === undefined ? scope : { ...scope, pending: boundary.part };
+      const layer = lowerLayer(node, `${parentId}.${String(index)}`, inner, context);
+      index += 1;
+      if (layer !== undefined) lowered.push(tagged(layer, entry));
+    } else if (!node.hidden && !entry.hidden) {
+      misplaced(node, parentPath, "A scene holds only layers.", context);
+    }
   }
   return lowered;
+}
+
+/** A lowered child or fallback with its boundary, hidden when its `<Pending>` is. */
+function tagged(node: LayoutNode, { boundary, hidden }: Entry): LayoutNode {
+  const layer = hidden ? { ...node.layer, visible: false } : node.layer;
+  return { ...node, layer, boundary };
+}
+
+/** A fallback, and a source its `<Pending>` wraps, fill the layer the `<Pending>` is in. */
+const FILL_STYLE: LayoutStyle = {
+  position: "absolute",
+  top: 0,
+  left: 0,
+  width: "100%",
+  height: "100%",
+};
+
+/**
+ * A boundary's fallback: a layer `<key>.fallback` that fills the layer its `<Pending>` is in and
+ * places one source or groups layers. Being absolute, it takes no part in that layer's flex
+ * layout, so the content is laid out as if the `<Pending>` were not there.
+ */
+function lowerFallback(
+  node: FallbackHostNode,
+  boundary: BoundaryTag | undefined,
+  scope: LayerScope,
+  context: LowerContext,
+): LayoutNode | undefined {
+  if (boundary === undefined) return undefined;
+  const base: LayerBase = { id: `${boundary.key}.fallback`, style: FILL_STYLE, layer: {} };
+  return lowerContents(node, base, { ...scope, pending: "fallback" }, context);
 }
 
 /** A layer with a source child places it; otherwise it groups its layer children. */
@@ -177,6 +319,7 @@ function lowerLayer(
   const scope: LayerScope = {
     sceneId: parentScope.sceneId,
     rooted: parentScope.rooted && explicitId === undefined,
+    pending: parentScope.pending,
   };
   const parsedStyle = parseInto(LayoutStyleSchema, style ?? {}, `${path}.style`, context);
   const parsedLayer = parseInto(LayerPropsSchema, presentation, path, context);
@@ -191,35 +334,37 @@ function lowerLayer(
 
 /** A layer with a visible source or `<Use>` child places it; otherwise it groups its layers. */
 function lowerContents(
-  node: LayerHostNode,
+  node: LayerHostNode | FallbackHostNode,
   base: LayerBase,
   scope: LayerScope,
   context: LowerContext,
 ): LayoutNode | undefined {
-  const placements = node.children.filter(
-    (child) => (child.type === "source" || child.type === "use") && !child.hidden,
+  const entries = expand(node.children, base.id, scope, context);
+  const placements = entries.filter(
+    ({ node: child, hidden }) =>
+      (child.type === "source" || child.type === "use") && !child.hidden && !hidden,
   );
-  if (placements.length > 0) return placeSource(node, placements, base.id, scope, context, base);
+  if (placements.length > 0) return placeSource(entries, placements, scope, context, base);
   const path = `scene.${scope.sceneId}.layer.${base.id}`;
-  return { ...base, children: lowerLayers(node.children, base.id, path, scope, context) };
+  return { ...base, children: lowerEntries(entries, base.id, path, scope, context) };
 }
 
 /** Lowers a layer's one `source` or `use` child, rejecting layers that also hold layers. */
 function placeSource(
-  node: LayerHostNode,
-  placements: readonly HostNode[],
-  id: string,
+  entries: readonly Entry[],
+  placements: readonly Entry[],
   scope: LayerScope,
   context: LowerContext,
   base: LayerBase,
 ): LayoutNode | undefined {
+  const { id } = base;
   const path = `scene.${scope.sceneId}.layer.${id}`;
-  for (const child of node.children) {
+  for (const { node: child } of entries) {
     if (child.type === "show" || child.type === "scene") {
       misplaced(child, path, "A layer holds layers or one source.", context);
     }
   }
-  if (node.children.some((child) => child.type === "layer")) {
+  if (entries.some(({ node: child }) => child.type === "layer")) {
     context.diagnostics.push(
       diagnostic(
         "LAYER_HAS_BOTH",
@@ -238,8 +383,39 @@ function placeSource(
     );
     return undefined;
   }
-  const source = lowerPlacement(placement, inlineSourceId(id, scope), path, context);
-  return source === undefined ? undefined : { ...base, source };
+  const source = lowerPlacement(placement.node, inlineSourceId(id, scope), path, context);
+  if (source === undefined) return undefined;
+  const fallbacks = entries.filter(({ node: child }) => child.type === "fallback");
+  if (fallbacks.length === 0) return { ...base, source };
+  return boundedSource(base, source, placement, fallbacks, scope, context);
+}
+
+/**
+ * A layer whose source a `<Pending>` wraps: a group with the layer's style, so it takes the same
+ * frame, holding the source and then the fallback, each filling it. The source's layer keeps the
+ * layer's ID and how its content is fitted; the group takes `<id>.pending` and passes the layer's
+ * `visible` and `opacity` down to both.
+ */
+function boundedSource(
+  base: LayerBase,
+  source: InlineSource | SourceRef,
+  placement: Entry,
+  fallbacks: readonly Entry[],
+  scope: LayerScope,
+  context: LowerContext,
+): LayoutNode {
+  const { visible, opacity, ...fitting } = base.layer;
+  const content: LayoutNode = {
+    id: base.id,
+    style: FILL_STYLE,
+    layer: fitting,
+    source,
+    boundary: placement.boundary,
+  };
+  const id = `${base.id}.pending`;
+  const path = `scene.${scope.sceneId}.layer.${id}`;
+  const children = [content, ...lowerEntries(fallbacks, id, path, scope, context)];
+  return { id, style: base.style, layer: { visible, opacity }, children };
 }
 
 /** Layer IDs rooted at the scene ID are already unique in the show; others are qualified. */
@@ -405,6 +581,8 @@ const ELEMENT_NAMES = {
   scene: "Scene",
   layer: "Layer",
   use: "Use",
+  pending: "Pending",
+  fallback: "Pending",
 } as const;
 
 function elementName(node: HostNode): string {

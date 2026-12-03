@@ -11,6 +11,7 @@ import { deepFreeze } from "../objects.js";
 import {
   isGroupNode,
   isSourceRef,
+  type BoundaryTag,
   type LayoutNode,
   type ShowTree,
   type ShowTreeScene,
@@ -20,6 +21,7 @@ import type {
   ContentPlacement,
   Item,
   LayerAlign,
+  PendingBoundary,
   Snapshot,
   SnapshotScene,
   Source,
@@ -57,6 +59,29 @@ export type CompileResult = CompileSuccess | CompileFailure;
 interface Inherited {
   readonly visible: boolean;
   readonly opacity: number;
+  /** The `<Pending>` boundary the layers are under, if any. */
+  readonly boundary?: BoundaryBuilder;
+}
+
+/** A `<Pending>` boundary while its scene compiles. */
+interface OpenBoundary {
+  readonly id: string;
+  readonly content: string[];
+  at: number;
+  readonly fallback: Item[];
+  readonly hold: PendingBoundary["hold"];
+}
+
+/** The boundary a layer is under, and as which of its parts. */
+interface BoundaryBuilder {
+  readonly boundary: OpenBoundary;
+  readonly part: BoundaryTag["part"];
+}
+
+/** What one scene compiles into: its items back to front, and its `<Pending>` boundaries by key. */
+interface SceneOutput {
+  readonly items: Item[];
+  readonly pending: Map<string, OpenBoundary>;
 }
 
 /** Mutable state shared by every record of one compilation. */
@@ -116,14 +141,22 @@ function compileScene(
   context: CompileContext,
 ): readonly SnapshotScene[] {
   try {
-    const items: Item[] = [];
+    // Pictureless layers leave the tree for `audio`; the rest are laid out and compiled.
+    const output: SceneOutput = { items: [], pending: new Map() };
     const audio: string[] = [];
     const root = withoutPictureless(scene.root, `scene.${scene.id}`, true, audio, context);
     const records = root === undefined ? [] : engine.layout([root], context.canvas);
     for (const record of records) {
-      compileRecord(record, `scene.${scene.id}`, context.canvas, ROOT, items, context);
+      compileRecord(record, `scene.${scene.id}`, context.canvas, ROOT, output, context);
     }
-    return [{ id: scene.id, items, audio: audio.length === 0 ? undefined : audio }];
+    return [
+      {
+        id: scene.id,
+        items: output.items,
+        audio: audio.length === 0 ? undefined : audio,
+        pending: output.pending.size === 0 ? undefined : [...output.pending.values()],
+      },
+    ];
   } catch (cause) {
     context.diagnostics.push(
       diagnostic(
@@ -198,7 +231,7 @@ function compileRecord(
   scenePath: string,
   parentOrigin: Rect,
   inherited: Inherited,
-  items: Item[],
+  output: SceneOutput,
   context: CompileContext,
 ): void {
   const rawFrame: Rect = {
@@ -208,9 +241,11 @@ function compileRecord(
     height: record.frame.height,
   };
   const node = record.node;
+  const boundary = boundaryOf(node.boundary, inherited, output);
   const presentation: Inherited = {
     visible: inherited.visible && node.layer.visible !== false,
     opacity: inherited.opacity * (node.layer.opacity ?? 1),
+    boundary,
   };
   if (isGroupNode(node)) {
     // A group passes `visible` and `opacity` down. Its `rotation` is ignored: rotating a group
@@ -218,12 +253,50 @@ function compileRecord(
     // promise. `fit`, `align` and `crop` describe placed content, so a group has nothing to apply
     // them to.
     for (const child of record.children) {
-      compileRecord(child, scenePath, rawFrame, presentation, items, context);
+      compileRecord(child, scenePath, rawFrame, presentation, output, context);
     }
+  } else {
+    const item = compileItem(node, `${scenePath}.${record.path}`, rawFrame, presentation, context);
+    if (item !== undefined) place(item, boundary, output);
+  }
+  // The fallback is stacked above everything its boundary's content compiled into.
+  if (boundary !== undefined && node.boundary?.part === "content") {
+    boundary.boundary.at = output.items.length;
+  }
+}
+
+/** The boundary a tagged layer opens, or the one its ancestors opened, if any. */
+function boundaryOf(
+  tag: BoundaryTag | undefined,
+  inherited: Inherited,
+  output: SceneOutput,
+): BoundaryBuilder | undefined {
+  if (tag === undefined) return inherited.boundary;
+  const open = output.pending.get(tag.key);
+  if (open !== undefined) return { boundary: open, part: tag.part };
+  const boundary: OpenBoundary = {
+    id: tag.key,
+    content: [],
+    at: output.items.length,
+    fallback: [],
+    hold: tag.hold,
+  };
+  output.pending.set(tag.key, boundary);
+  return { boundary, part: tag.part };
+}
+
+/**
+ * Puts an item where it belongs: a fallback's in its boundary, kept apart for a target that
+ * knows boundaries to stack; any other among the scene's items, where a target that knows
+ * nothing of boundaries draws it, and listed as its boundary's content when it has one.
+ */
+function place(item: Item, placed: BoundaryBuilder | undefined, output: SceneOutput): void {
+  if (placed?.part === "fallback") {
+    placed.boundary.fallback.push(item);
     return;
   }
-  const item = compileItem(node, `${scenePath}.${record.path}`, rawFrame, presentation, context);
-  if (item !== undefined) items.push(item);
+  output.items.push(item);
+  placed?.boundary.content.push(item.id);
 }
 
 /** Resolve the placed source, size inline sources from the rounded frame, then fit the content. */

@@ -75,7 +75,9 @@ function harness() {
     },
   });
   // Every kind has a plugin except "moq".
-  const actor = createActor(machine, { input: { assets: true, plugins: new Set(["color"]) } });
+  const actor = createActor(machine, {
+    input: { assets: true, plugins: new Set(["color"]) },
+  });
   actor.start();
   return { actor, creates, applies, stages, disposed, evicted, routed };
 }

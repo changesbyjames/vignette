@@ -3,10 +3,11 @@ import { z } from "zod";
 import type { Snapshot } from "../core/snapshot.js";
 import type { SetupMessage, ShowEvent, StreamMessage } from "../stream/messages.js";
 import { connectStream, type StreamTransport } from "../stream/transport.js";
-import { createTarget } from "../target/kernel.js";
+import { createTarget, type TargetHandle } from "../target/kernel.js";
 import type { TargetConnection, TargetStatus } from "../target/status.js";
 import type { ReactSourcePlugin } from "./plugin.js";
 import { createStreamMedia, type StreamMedia } from "./media.js";
+import { createViewReadiness, type ViewReadiness } from "./readiness.js";
 import { createSharedSources, type SharedSources } from "./shared.js";
 
 /** Everything `<Stream>` provides, as one immutable value per change. */
@@ -45,6 +46,8 @@ export interface StreamClient {
   readonly shared: SharedSources;
   /** The stream's sound and delayed pictures. */
   readonly media: StreamMedia;
+  /** Whether each source's view has drawn, for `<Pending>` boundaries. */
+  readonly readiness: ViewReadiness;
 }
 
 /** Creates the store of one `<Stream>`. */
@@ -52,13 +55,14 @@ export function createStreamClient(): StreamClient {
   const listeners = new Set<() => void>();
   const events = new Set<StreamEventListener>();
   let state: StreamState = {
-    status: { phase: "connecting", revision: {}, sources: {}, sourceErrors: {} },
+    status: { phase: "connecting", revision: {}, sources: {}, ready: {}, sourceErrors: {} },
   };
   let resolveSetup: (setup: SetupMessage) => void = () => undefined;
   const firstSetup = new Promise<SetupMessage>((resolve) => {
     resolveSetup = resolve;
   });
   const media = createStreamMedia();
+  const readiness = createViewReadiness();
 
   function set(next: StreamState): void {
     state = next;
@@ -84,6 +88,7 @@ export function createStreamClient(): StreamClient {
     setup: firstSetup,
     shared: createSharedSources(),
     media,
+    readiness,
     connect({ url, source }, { plugins, transports, checkPlugins }) {
       if (url === undefined && source === undefined) {
         throw new Error("<Stream> needs a `url` or a `source`.");
@@ -95,9 +100,16 @@ export function createStreamClient(): StreamClient {
       let report: (next: TargetConnection) => void = () => undefined;
       const target = createTarget({
         kind: "react",
-        // Rendering is React's, so a handle is an empty record; the kernel still checks each
-        // revision's kinds against the plugins and tracks each source's status.
-        sources: plugins.map((plugin) => ({ kind: plugin.kind, create: () => ({}) })),
+        // Rendering is React's, so a handle is an empty record, or one that passes on what the
+        // view reports about having drawn; the kernel still checks each revision's kinds against
+        // the plugins and tracks each source's status.
+        sources: plugins.map((plugin) => ({
+          kind: plugin.kind,
+          create: ({ id }): TargetHandle =>
+            plugin.readiness === "reported"
+              ? { ready: (report) => readiness.watch(id, report) }
+              : {},
+        })),
         checkPlugins,
         // No asset store: the kernel skips its asset stage and `useAsset` downloads through
         // TanStack Query instead, so nothing is downloaded twice.

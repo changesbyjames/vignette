@@ -846,6 +846,122 @@ describe("obsTarget", () => {
     await target.dispose();
   });
 
+  it("holds a <Pending>'s old video in OBS until the new one has drawn its first frame", async () => {
+    const camera = (id: string): Source => ({
+      id,
+      kind: "video",
+      props: { src: "logo.png", loop: true, restartOnShow: false },
+      size: { width: 1920, height: 1080 },
+    });
+    /** `main` shows `id` in a boundary whose fallback is the `bg` color. */
+    const slot = (revision: number, id: string) =>
+      update(revision, {
+        sources: [camera(id), bg],
+        scenes: [
+          {
+            id: "main",
+            items: [item("slot.content", id, 0)],
+            pending: [
+              {
+                id: "slot",
+                content: ["slot.content"],
+                at: 1,
+                fallback: [item("slot.fallback", "bg", 0)],
+                hold: "previous",
+              },
+            ],
+          },
+        ],
+      });
+    /** The scene's items bottom first, in brackets when disabled. */
+    const shown = (obs: FakeObs) =>
+      obs.scenes
+        .find((scene) => scene.sceneName === "vignette/show/main")
+        ?.items.map(({ sourceName, sceneItemEnabled }) => {
+          const name = sourceName.replace("vignette/show/", "");
+          return sceneItemEnabled ? name : `(${name})`;
+        });
+    const { obs, clock, target } = harness();
+    /** Moves the clock in steps, letting the target poll OBS and converge between them. */
+    const pass = async (durationMs: number) => {
+      for (let elapsed = 0; elapsed < durationMs; elapsed += 50) {
+        clock.advance(50);
+        for (let turn = 0; turn < 20; turn += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        }
+      }
+    };
+
+    target.apply(setup("show"));
+    target.apply(slot(1, "cam-a"));
+    await until(target, converged(1));
+    obs.draw("vignette/show/cam-a");
+    await pass(700);
+    expect(shown(obs)).toEqual(["cam-a", "(bg)"]);
+
+    target.apply(slot(2, "cam-b"));
+    await until(target, converged(2));
+    await pass(100);
+    // Both inputs exist: the new one loads beneath the old one, which the fallback is over.
+    expect(shown(obs)).toEqual(["cam-b", "cam-a", "bg"]);
+    expect(target.status.ready).toEqual({ "cam-b": false });
+
+    obs.draw("vignette/show/cam-b");
+    await pass(100);
+    expect(shown(obs)).toEqual(["cam-b", "(bg)"]);
+    expect(names(obs)).not.toContain("vignette/show/cam-a");
+    await target.dispose();
+  });
+
+  it("keeps a plugin's own readiness when its handle is re-created on change", async () => {
+    // A plugin without `update`, so the target re-creates its handle, that is never drawn.
+    const { target } = harness({
+      sources: [
+        {
+          kind: "still",
+          create: () => ({
+            input: { kind: "image_source", settings: {} },
+            ready(report) {
+              report(false);
+              return () => undefined;
+            },
+          }),
+        },
+      ],
+    });
+    const still: Source = {
+      id: "still",
+      kind: "still",
+      props: {},
+      size: { width: 10, height: 10 },
+    };
+    target.apply(setup("show"));
+    target.apply(
+      update(1, {
+        sources: [still, bg],
+        scenes: [
+          {
+            id: "main",
+            items: [item("slot.content", "still", 0)],
+            pending: [
+              {
+                id: "slot",
+                content: ["slot.content"],
+                at: 1,
+                fallback: [item("slot.fallback", "bg", 0)],
+                hold: "none",
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    await until(target, converged(1));
+    await until(target, (status) => "still" in status.ready);
+    expect(target.status.ready).toEqual({ still: false });
+    await target.dispose();
+  });
+
   it("restarts a video on a media:restart event", async () => {
     const video: Source = {
       id: "intro",

@@ -4,6 +4,7 @@ import type { ObsSourcePlugin } from "../plugin.js";
 /**
  * `<Video>` as an `ffmpeg_source` playing the downloaded asset file. `restartOnShow` restarts it
  * whenever its scene item becomes active, and a `media:restart` event restarts it on demand.
+ * Inside a `<Pending>` it is ready once OBS has decoded its first frame.
  */
 export const videoObs: ObsSourcePlugin<typeof Video> = {
   kind: "video",

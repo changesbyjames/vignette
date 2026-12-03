@@ -65,6 +65,11 @@ export interface TargetStatus {
   readonly assets?: TargetAssetProgress;
   /** Handle state per source ID. */
   readonly sources: Readonly<Record<string, SourceStatus>>;
+  /**
+   * Whether the medium has drawn each source a `<Pending>` boundary waits on, by source ID: later
+   * than `live`, which only says the handle exists. Only the content of boundaries is listed.
+   */
+  readonly ready: Readonly<Record<string, boolean>>;
   /** Why each `error` source failed: its plugin's `create` or `update` rejected. */
   readonly sourceErrors: Readonly<Record<string, Error>>;
   readonly error?: Error;

@@ -6,11 +6,13 @@
  */
 export {
   Layer,
+  Pending,
   Scene,
   Show,
   Use,
   type ChildrenProps,
   type LayerElementProps,
+  type PendingProps,
   type SceneProps,
   type ShowProps,
   type UseProps,

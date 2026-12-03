@@ -29,6 +29,13 @@ export interface DomHandle<Def = unknown> {
   event?(event: ShowEvent): void | Promise<void>;
   /** The element entered the shown scene, after being unplaced or placed only in other scenes. */
   activate?(): void;
+  /**
+   * Says when the element has drawn the source (a video's first frame), for a `<Pending>`
+   * boundary waiting on it: call `report` with the current state at once and whenever it
+   * changes; the returned function is called when no boundary waits on the source any more.
+   * A handle without it is ready as soon as it is live.
+   */
+  ready?(report: (ready: boolean) => void): () => void;
 }
 
 /**

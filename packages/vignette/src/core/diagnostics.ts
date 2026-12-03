@@ -22,7 +22,8 @@ export type DiagnosticCode =
   | "LAYER_HAS_BOTH"
   | "INVALID_TREE"
   | "SHOW_IDENTITY_CHANGED"
-  | "AUDIO_UNSUPPORTED";
+  | "AUDIO_UNSUPPORTED"
+  | "NESTED_PENDING";
 
 /** Deterministic authoring or compilation problem, reported in composer status. */
 export interface Diagnostic {

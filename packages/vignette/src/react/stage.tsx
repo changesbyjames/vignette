@@ -96,7 +96,9 @@ function SceneBox({ scene, shown }: SceneBoxProps): ReactNode {
     <div data-vignette-scene={scene.id} style={shown ? SCENE_STYLE : HIDDEN_SCENE_STYLE}>
       <AppearanceContext value={appearances}>
         {scene.items.map((item, order) => (
-          <ItemBox key={item.id} item={item} order={order} shown={shown} />
+          // Keyed by source, which a scene places once: content a `<Pending>` holds keeps its
+          // box, and so its playback, while the item replacing it has the same layer ID.
+          <ItemBox key={item.sourceId} item={item} order={order} shown={shown} />
         ))}
         {(scene.audio ?? []).map((id) => (
           <Heard key={id} sourceId={id} heard={shown} />
@@ -149,6 +151,9 @@ interface ItemBoxProps {
 function ItemBox({ item, order, shown }: ItemBoxProps): ReactNode {
   const { shared, sources } = useStreamContext();
   const source = sources.get(item.sourceId);
+  // An inline source appears when its item does: its scene shown and the item visible, as when
+  // a `<Pending>` shows its fallback. So `restartOnShow` restarts it then, as in the DOM and OBS.
+  const appearances = useAppearances(shown && item.visible);
   useHeard(item.sourceId, shown && item.visible);
   return (
     <div data-vignette-layer={item.id} style={itemStyle(item, order)}>
@@ -158,7 +163,9 @@ function ItemBox({ item, order, shown }: ItemBoxProps): ReactNode {
         ) : null
       ) : (
         <div style={contentStyle(item)}>
-          {source === undefined ? null : <SourceView source={source} item={item} />}
+          <AppearanceContext value={appearances}>
+            {source === undefined ? null : <SourceView source={source} item={item} />}
+          </AppearanceContext>
         </div>
       )}
     </div>

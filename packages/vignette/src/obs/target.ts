@@ -10,6 +10,7 @@ import {
   type Actor,
   type SnapshotFrom,
 } from "xstate";
+import { z } from "zod";
 
 import type { Snapshot, Source } from "../core/snapshot.js";
 import type { StreamMessage } from "../stream/messages.js";
@@ -23,7 +24,7 @@ import { ObsPreflightError } from "./errors.js";
 import { subscribeToObsEvents } from "./events.js";
 import { executeObsPlan } from "./executor.js";
 import { obsMachine, type ObsDesired, type ObsMachineContext, type ObsOutcome } from "./machine.js";
-import { managedSourceName } from "./naming.js";
+import { managedSourceName, registrySceneName } from "./naming.js";
 import { needsCropToBounds } from "./planner.js";
 import type { ObsHandle, ObsPluginContext, ObsSourcePlugin } from "./plugin.js";
 import { freePort } from "./port.js";
@@ -163,13 +164,15 @@ export function obsTarget(options: ObsTargetOptions = {}): Target {
     ...(options.sources ?? []),
   ];
   const reloads = reloadPagesWhenConverged(actor, transport);
+  const watchDrawn: WatchDrawn = (sourceId, report) =>
+    pollDrawn(sourceId, report, actor, transport, clock);
   const stopCoverNote = noteCoverWithoutCropToBounds(actor);
   const dir = options.dir ?? defaultObsDirectory();
   let reportAudio: ((audio: TargetAudio) => void) | undefined = undefined;
   let lastAudio = "";
   const target = createTarget<ObsHandle, ObsPluginContext>({
     kind: "obs",
-    sources: plugins.map((plugin) => afterObservation(plugin, actor)),
+    sources: plugins.map((plugin) => afterObservation(plugin, actor, watchDrawn)),
     assets: fileAssetStore(join(dir, "assets")),
     fetchAsset: options.assets?.fetch,
     connection(report) {
@@ -400,14 +403,145 @@ function connectionOf(snapshot: SnapshotFrom<typeof obsMachine>): TargetConnecti
 function afterObservation(
   plugin: ObsSourcePlugin,
   actor: ObsActor,
+  watchDrawn: WatchDrawn,
 ): TargetSourcePlugin<ObsHandle, ObsPluginContext> {
   return {
     ...plugin,
     async create(source, context) {
       await unlessTerminal(actor, (state) => state.observed !== undefined);
       const handle = await createSupported(plugin, source, context);
-      return handle.update === undefined ? recreating(plugin, handle, context) : handle;
+      const lasting = handle.update === undefined ? recreating(plugin, handle, context) : handle;
+      return withReadiness(lasting, source.id, watchDrawn);
     },
+  };
+}
+
+/** Reports whether OBS has drawn a source's input, until the returned function is called. */
+type WatchDrawn = (sourceId: string, report: (ready: boolean) => void) => () => void;
+
+/** How often an input not yet drawn is asked for its size. */
+const DRAWN_POLL_MS = 50;
+/** How often a drawn input is asked again, in case it stops drawing. */
+const DRAWN_RECHECK_MS = 1000;
+
+/**
+ * The handle as the kernel watches it: its own `ready` when it has one; else `live` or `drawn`
+ * by its `readiness`, or by its input when it names none. `inner` is asked each time, because a
+ * re-created handle may answer differently.
+ */
+function withReadiness(inner: ObsHandle, sourceId: string, watchDrawn: WatchDrawn): ObsHandle {
+  // What OBS last said about drawing the input, told at once to the next watcher (OBS can only
+  // be asked asynchronously), so a source that has drawn does not read as loading meanwhile.
+  // Forgotten when the input changes.
+  let drawn: boolean | undefined = undefined;
+  return {
+    get input() {
+      return inner.input;
+    },
+    get readiness() {
+      return inner.readiness;
+    },
+    update: (source) => {
+      drawn = undefined;
+      return inner.update?.(source);
+    },
+    dispose: () => inner.dispose?.(),
+    event: (event) => inner.event?.(event),
+    ready(report) {
+      // The plugin's own signal; else a `drawn` input polled, told the last answer first; else
+      // ready at once.
+      if (inner.ready !== undefined) return inner.ready(report);
+      if ((inner.readiness ?? defaultReadiness(inner)) === "drawn") {
+        if (drawn !== undefined) report(drawn);
+        return watchDrawn(sourceId, (next) => {
+          drawn = next;
+          report(next);
+        });
+      }
+      report(true);
+      return () => undefined;
+    },
+  };
+}
+
+/**
+ * An `ffmpeg_source` draws its first frame some time after it is created, so it is ready once
+ * drawn. Every other input kind is ready as soon as it exists.
+ */
+function defaultReadiness({ input }: ObsHandle): "live" | "drawn" {
+  return input.kind === "ffmpeg_source" ? "drawn" : "live";
+}
+
+/** The ID of a scene item, from `GetSceneItemId`. */
+const SceneItemIdSchema = z.object({ sceneItemId: z.number() });
+/** The ID of a scene item, from `GetSceneItemId`. */
+type SceneItemId = z.output<typeof SceneItemIdSchema>;
+
+/** The size OBS reports for a scene item's source, from `GetSceneItemTransform`. */
+const DrawnSizeSchema = z.object({
+  sceneItemTransform: z.object({ sourceWidth: z.number(), sourceHeight: z.number() }),
+});
+/** The size OBS reports for a scene item's source, from `GetSceneItemTransform`. */
+type DrawnSize = z.output<typeof DrawnSizeSchema>;
+
+/**
+ * Polls whether OBS has drawn a source's input: the size of its item in the show's registry
+ * scene, which is 0 until an asynchronous video input decodes its first frame. OBS sends no
+ * event for it (neither `SceneItemTransformChanged` nor `MediaInputPlaybackStarted` fires), and
+ * `GetMediaInputStatus` says `PLAYING` from the moment the input is created. The registry item
+ * is disabled, which does not stop the input loading. A request that fails (OBS is
+ * disconnected, or the input is not created yet) reads as not drawn, and is asked again.
+ */
+function pollDrawn(
+  sourceId: string,
+  report: (ready: boolean) => void,
+  actor: ObsActor,
+  transport: ObsTransport,
+  clock: ObsClock,
+): () => void {
+  let stopped = false;
+  let cancel: () => void = () => undefined;
+  let sceneItemId: number | undefined = undefined;
+  let last: boolean | undefined = undefined;
+  async function drawn(): Promise<boolean> {
+    // Not drawn while OBS is away; else the size of the input's registry item, found once.
+    const state = actor.getSnapshot();
+    const { show } = state.context;
+    if (show === undefined || !state.matches({ connection: "connected" })) {
+      // A restarted OBS numbers its registry items afresh, so the cached ID may name another.
+      sceneItemId = undefined;
+      return false;
+    }
+    const sceneName = registrySceneName(show);
+    if (sceneItemId === undefined) {
+      const sourceName = managedSourceName(show, sourceId);
+      const found: SceneItemId = SceneItemIdSchema.parse(
+        await transport.call("GetSceneItemId", { sceneName, sourceName }),
+      );
+      sceneItemId = found.sceneItemId;
+    }
+    const { sceneItemTransform: size }: DrawnSize = DrawnSizeSchema.parse(
+      await transport.call("GetSceneItemTransform", { sceneName, sceneItemId }),
+    );
+    return size.sourceWidth > 0 && size.sourceHeight > 0;
+  }
+  async function poll(): Promise<void> {
+    const ready = await drawn().catch(() => {
+      // The item may be gone with a re-created input; look it up again.
+      sceneItemId = undefined;
+      return false;
+    });
+    if (stopped) return;
+    if (ready !== last) report(ready);
+    last = ready;
+    cancel = clock.schedule(ready ? DRAWN_RECHECK_MS : DRAWN_POLL_MS, () => {
+      void poll();
+    });
+  }
+  void poll();
+  return () => {
+    stopped = true;
+    cancel();
   };
 }
 
@@ -437,6 +571,14 @@ function recreating(
   return {
     get input() {
       return current.input;
+    },
+    // Readiness is the current handle's, so `withReadiness` sees what the plugin declared.
+    get readiness() {
+      return current.readiness;
+    },
+    get ready() {
+      if (current.ready === undefined) return undefined;
+      return (report: (ready: boolean) => void) => current.ready?.(report) ?? (() => undefined);
     },
     async update(source: Source) {
       const previous = current;
