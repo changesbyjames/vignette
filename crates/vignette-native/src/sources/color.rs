@@ -5,7 +5,7 @@ use vignette_target::BoxFuture;
 use vignette_target::stream::Source;
 
 use super::parse_hex_color;
-use crate::plugin::{PluginError, SourceContext, SourceHandle, SourcePlugin, Updated, props};
+use crate::plugin::{PluginError, Readiness, SourceContext, SourceHandle, SourcePlugin, Updated, props};
 use crate::video::{CpuFrame, VideoFrame};
 
 #[derive(Deserialize)]
@@ -48,6 +48,10 @@ impl SourcePlugin for ColorPlugin {
 }
 
 impl SourceHandle for ColorHandle {
+    fn readiness(&self) -> Readiness {
+        Readiness::Drawn
+    }
+
     fn update(&mut self, source: Source) -> BoxFuture<'_, Result<Updated, PluginError>> {
         Box::pin(async move { self.show(&source).map(|()| Updated::Applied) })
     }

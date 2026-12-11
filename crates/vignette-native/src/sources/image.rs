@@ -4,7 +4,7 @@ use serde::Deserialize;
 use vignette_target::BoxFuture;
 use vignette_target::stream::Source;
 
-use crate::plugin::{PluginError, SourceContext, SourceHandle, SourcePlugin, Updated, props};
+use crate::plugin::{PluginError, Readiness, SourceContext, SourceHandle, SourcePlugin, Updated, props};
 use crate::video::{CpuFrame, VideoFrame};
 
 #[derive(Deserialize)]
@@ -56,6 +56,10 @@ impl SourcePlugin for ImagePlugin {
 }
 
 impl SourceHandle for ImageHandle {
+    fn readiness(&self) -> Readiness {
+        Readiness::Drawn
+    }
+
     fn update(&mut self, source: Source) -> BoxFuture<'_, Result<Updated, PluginError>> {
         Box::pin(async move {
             let ImageProps { src } = props(&source)?;

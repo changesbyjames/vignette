@@ -6,7 +6,7 @@ use vignette_target::BoxFuture;
 use vignette_target::stream::{ShowEvent, Source};
 
 use crate::media::{FileOptions, Player};
-use crate::plugin::{PluginError, SourceContext, SourceHandle, SourcePlugin, Updated, props};
+use crate::plugin::{PluginError, Readiness, SourceContext, SourceHandle, SourcePlugin, Updated, props};
 
 #[derive(Deserialize, PartialEq, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -28,6 +28,7 @@ struct MediaHandle {
     props: MediaProps,
     player: Player,
     shown: Option<bool>,
+    video: bool,
 }
 
 impl SourcePlugin for MediaPlugin {
@@ -45,12 +46,16 @@ impl SourcePlugin for MediaPlugin {
             let props: MediaProps = props(&source)?;
             let path = context.resolve_asset(&props.src)?;
             let player = Player::file(&path, FileOptions { looping: props.r#loop, video }, &context)?;
-            Ok(Box::new(MediaHandle { props, player, shown: None }) as Box<dyn SourceHandle>)
+            Ok(Box::new(MediaHandle { props, player, shown: None, video }) as Box<dyn SourceHandle>)
         })
     }
 }
 
 impl SourceHandle for MediaHandle {
+    fn readiness(&self) -> Readiness {
+        if self.video { Readiness::Drawn } else { Readiness::Live }
+    }
+
     fn update(&mut self, source: Source) -> BoxFuture<'_, Result<Updated, PluginError>> {
         Box::pin(async move {
             let props: MediaProps = props(&source)?;
@@ -120,6 +125,10 @@ impl SourcePlugin for LivePlugin {
 }
 
 impl SourceHandle for LiveHandle {
+    fn readiness(&self) -> Readiness {
+        if self.props.video { Readiness::Drawn } else { Readiness::Live }
+    }
+
     fn update(&mut self, source: Source) -> BoxFuture<'_, Result<Updated, PluginError>> {
         Box::pin(async move {
             let props: LiveProps = props(&source)?;
@@ -176,6 +185,10 @@ impl SourcePlugin for FilePlugin {
 }
 
 impl SourceHandle for FileHandle {
+    fn readiness(&self) -> Readiness {
+        if self.props.video { Readiness::Drawn } else { Readiness::Live }
+    }
+
     fn update(&mut self, source: Source) -> BoxFuture<'_, Result<Updated, PluginError>> {
         Box::pin(async move {
             let props: FileProps = props(&source)?;

@@ -46,6 +46,15 @@ pub trait SourcePlugin: Send + Sync {
     }
 }
 
+/// When a source counts as ready inside a `<Pending>` boundary.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Readiness {
+    /// As soon as its handle exists: a source with no picture.
+    Live,
+    /// Once its first frame reaches the compositor.
+    Drawn,
+}
+
 /// One source, rendered.
 pub trait SourceHandle: Send {
     /// Takes changed props or size. The default re-creates the handle.
@@ -59,6 +68,12 @@ pub trait SourceHandle: Send {
     /// Whether the source is now shown: placed by a visible item, or listed as audible, in the
     /// active scene. Called after creation and on every change.
     fn shown(&mut self, _shown: bool) {}
+
+    /// When the source is ready inside a `<Pending>`: [`Readiness::Live`] by default, for a
+    /// source with no picture; a source that presents frames says [`Readiness::Drawn`].
+    fn readiness(&self) -> Readiness {
+        Readiness::Live
+    }
 
     /// Releases the handle's resources.
     fn dispose(self: Box<Self>) -> BoxFuture<'static, ()> {

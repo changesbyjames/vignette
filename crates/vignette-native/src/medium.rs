@@ -22,7 +22,7 @@ use crate::audio::AudioOutput;
 use crate::gpu::Gpu;
 use crate::output::Board;
 use crate::pipeline::Pipeline;
-use crate::plugin::{Host, SourceContext, SourceHandle, SourcePlugin};
+use crate::plugin::{Host, Readiness, SourceContext, SourceHandle, SourcePlugin};
 use crate::preview::PreviewSink;
 use crate::state::{AudioInput, RenderItem, RenderState, Shared};
 use crate::stats::{Reporting, SourceCounter};
@@ -265,7 +265,8 @@ impl Medium for NativeMedium {
                 audio: outputs.audio.renew(),
                 host,
             };
-            plugin.create(source, context).await.map(NativeHandle).map_err(|error| error.0)
+            let handle = plugin.create(source, context).await.map_err(|error| error.0)?;
+            Ok(NativeHandle { handle, video: outputs.video })
         })
     }
 
@@ -331,23 +332,32 @@ fn source_counter(outputs: Arc<Mutex<HashMap<String, SourceOutputs>>>) -> Source
 }
 
 /// A plugin's handle, as the kernel drives it.
-pub(crate) struct NativeHandle(Box<dyn SourceHandle>);
+pub(crate) struct NativeHandle {
+    handle: Box<dyn SourceHandle>,
+    /// The source's picture, whose first frame makes a `drawn` source ready.
+    video: VideoOutput,
+}
 
 impl KernelHandle for NativeHandle {
     fn update(&mut self, source: Source) -> BoxFuture<'_, Result<Updated, String>> {
-        Box::pin(async move { self.0.update(source).await.map_err(|error| error.0) })
+        Box::pin(async move { self.handle.update(source).await.map_err(|error| error.0) })
     }
 
     fn event(&mut self, event: ShowEvent) -> BoxFuture<'_, ()> {
-        self.0.event(&event);
+        self.handle.event(&event);
         Box::pin(async {})
     }
 
     fn shown(&mut self, shown: bool) {
-        self.0.shown(shown);
+        self.handle.shown(shown);
+    }
+
+    /// A source with a picture is ready once its first frame reaches the compositor.
+    fn ready(&mut self) -> Option<watch::Receiver<bool>> {
+        (self.handle.readiness() == Readiness::Drawn).then(|| self.video.slot.drawn())
     }
 
     fn dispose(self) -> BoxFuture<'static, ()> {
-        self.0.dispose()
+        self.handle.dispose()
     }
 }

@@ -10,7 +10,7 @@ use vignette_target::stream::{Size, Source};
 use vignette_target::text_page::{TextPage, TextProps, page_html};
 
 use crate::pipeline::frame_rate;
-use crate::plugin::{PluginError, SourceContext, SourceHandle, SourcePlugin, Updated, props};
+use crate::plugin::{PluginError, Readiness, SourceContext, SourceHandle, SourcePlugin, Updated, props};
 use crate::web::{Page, PageOptions};
 
 /// Opens and keeps one page: closed while hidden when the source asks for that.
@@ -122,6 +122,10 @@ impl SourcePlugin for BrowserPlugin {
 }
 
 impl SourceHandle for BrowserHandle {
+    fn readiness(&self) -> Readiness {
+        Readiness::Drawn
+    }
+
     fn update(&mut self, source: Source) -> BoxFuture<'_, Result<Updated, PluginError>> {
         Box::pin(async move {
             let browser: BrowserProps = props(&source)?;
@@ -170,6 +174,10 @@ impl SourcePlugin for FramePlugin {
 }
 
 impl SourceHandle for FrameHandle {
+    fn readiness(&self) -> Readiness {
+        Readiness::Drawn
+    }
+
     fn update(&mut self, source: Source) -> BoxFuture<'_, Result<Updated, PluginError>> {
         Box::pin(async move {
             // Params reach the page through the stream; only the frame, its build and the size
@@ -235,6 +243,10 @@ impl SourcePlugin for TextPlugin {
 }
 
 impl SourceHandle for TextHandle {
+    fn readiness(&self) -> Readiness {
+        Readiness::Drawn
+    }
+
     fn update(&mut self, source: Source) -> BoxFuture<'_, Result<Updated, PluginError>> {
         Box::pin(async move {
             let text: TextProps = props(&source)?;

@@ -20,7 +20,7 @@ use vignette_target::BoxFuture;
 use vignette_target::rpc::{Rpc, read_lines};
 use vignette_target::stream::{ShowEvent, Source, SourceKind};
 
-use crate::plugin::{PluginError, SourceContext, SourceHandle, SourcePlugin, Updated};
+use crate::plugin::{PluginError, Readiness, SourceContext, SourceHandle, SourcePlugin, Updated};
 
 /// How long a plugin process may take to dispose its handles and exit once told to.
 const EXIT_GRACE: Duration = Duration::from_secs(5);
@@ -247,6 +247,11 @@ impl SourceHandle for ProcessHandle {
         if let Some(inner) = self.inner.as_mut() {
             inner.shown(shown);
         }
+    }
+
+    /// As the input it renders as.
+    fn readiness(&self) -> Readiness {
+        self.inner.as_ref().map_or(Readiness::Live, |inner| inner.readiness())
     }
 
     fn dispose(mut self: Box<Self>) -> BoxFuture<'static, ()> {

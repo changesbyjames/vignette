@@ -4,6 +4,8 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+use tokio::sync::watch;
+
 use crate::gpu::Gpu;
 
 /// The layout of a CPU frame's pixels, four bytes each.
@@ -165,6 +167,9 @@ pub(crate) struct VideoSlot {
     warned: std::sync::atomic::AtomicBool,
     /// Frames presented by the current handle, for the statistics.
     pub(crate) presented: AtomicU64,
+    /// Whether the slot holds a picture for the compositor: false from each new handle until it
+    /// presents a frame. A `<Pending>` boundary waits on it.
+    drawn: watch::Sender<bool>,
 }
 
 impl VideoSlot {
@@ -176,7 +181,14 @@ impl VideoSlot {
 
     fn set(&self, surface: Option<Surface>) {
         let generation = NEXT_GENERATION.fetch_add(1, Ordering::Relaxed);
+        let drawn = surface.is_some();
         *self.latest.lock().expect("video slot") = (generation, surface);
+        self.drawn.send_if_modified(|current| std::mem::replace(current, drawn) != drawn);
+    }
+
+    /// Whether the slot holds a picture, now and as it changes.
+    pub(crate) fn drawn(&self) -> watch::Receiver<bool> {
+        self.drawn.subscribe()
     }
 
     /// Ends the current epoch: what any earlier output presents is dropped from now on.
@@ -371,6 +383,7 @@ impl VideoOutput {
                 ring: Mutex::new(Ring::default()),
                 warned: std::sync::atomic::AtomicBool::new(false),
                 presented: AtomicU64::new(0),
+                drawn: watch::channel(false).0,
             }),
             epoch: 0,
         }

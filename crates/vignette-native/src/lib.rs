@@ -48,7 +48,7 @@ use vignette_target::stream::MessageStream;
 
 pub use audio::{AudioOutput, BLOCK_FRAMES, SAMPLE_RATE};
 pub use gpu::{Gpu, GpuError};
-pub use plugin::{PluginError, SourceContext, SourceHandle, SourcePlugin, Updated};
+pub use plugin::{PluginError, Readiness, SourceContext, SourceHandle, SourcePlugin, Updated};
 pub use video::{CpuFrame, PixelFormat, VideoFrame, VideoOutput, YuvFrame, YuvMatrix};
 pub use vignette_native_process::protocol::{
     Encoding, FrameInfo, OutputConfig, OutputKind, OutputState, OutputStats, ProgramConfig, SourceStats, StatsReport,
