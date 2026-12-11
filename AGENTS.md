@@ -74,6 +74,13 @@ never edit the generated files. `pnpm rust:check` runs fmt, clippy, tests and th
 `pnpm test:obs-conformance` runs the harness through `vignette obs`, and
 `pnpm test:obs-conformance:rust` against the binary directly.
 
+`crates/vignette-target` holds what every Rust target shares: the stream types and readers (every
+message validated against the exported schema where it is decoded), the status, the asset store, the
+text page, and the target kernel (plan 020): `vignette_target::kernel` follows streams, stages
+assets, runs one task per source, and renders through a `Medium`. `vignette-obs` (`ObsMedium`) is a
+medium, with no engine of its own. `crates/vignette-target/fuzz` holds cargo-fuzz targets for the
+stream (nightly). `packages/moq/relay` is the MoQ relay the `moq` plugin runs.
+
 `packages/moq` (`@strangecyan/vignette-moq`) and `examples/*` use only `@strangecyan/vignette`'s
 public entries, like any other consumer. So does `packages/obs-conformance` (private), the black-box
 harness that measures any OBS runtime process against recorded fixtures; see its README.

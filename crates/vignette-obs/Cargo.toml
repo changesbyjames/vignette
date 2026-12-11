@@ -15,9 +15,9 @@ categories = ["multimedia", "api-bindings"]
 [features]
 default = ["sse", "websocket-stream", "builtins", "process-plugins"]
 ## Read streams over server-sent events (`http:` and `https:` URLs).
-sse = ["dep:reqwest"]
+sse = ["vignette-target/sse"]
 ## Read streams over WebSockets (`ws:` and `wss:` URLs).
-websocket-stream = []
+websocket-stream = ["vignette-target/websocket-stream"]
 ## The built-in source plugins: color, image, video, audio, browser, frame and text.
 builtins = []
 ## Source plugins that run as separate processes, speaking JSON-RPC over stdio.
@@ -33,7 +33,6 @@ futures-util.workspace = true
 hex.workspace = true
 indexmap.workspace = true
 regress.workspace = true
-reqwest = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -43,6 +42,7 @@ tokio-tungstenite.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true
 url.workspace = true
+vignette-target = { workspace = true, default-features = false }
 
 [dev-dependencies]
 proptest = "1"

@@ -33,6 +33,7 @@ workspace and verification commands.
 | 013 | Recompose the host surface into a pull-based kernel | P1 | L | 009, 010, 012 | DONE |
 | 017 | Reimplement the OBS runtime in Rust as a library crate | P1 | L | 016, OBS conformance harness | DONE (switched over by 018) |
 | 018 | Make the OBS runtime Rust only, in place | P1 | L | 017 | DONE |
+| 020 | One target kernel for the Rust runtimes, schema validation, source surfaces | P2 | L | 018 | DONE |
 
 Status values: `TODO`, `IN PROGRESS`, `DONE`, `BLOCKED (<reason>)`, or
 `REJECTED (<reason>)`.

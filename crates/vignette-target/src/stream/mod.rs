@@ -2,10 +2,14 @@
 //! and readers that follow a stream URL over server-sent events or a WebSocket, reconnecting with
 //! backoff as the TypeScript clients do.
 
+// Without a transport, `connect` refuses every URL and the connection machinery goes unused.
+#![cfg_attr(not(any(feature = "sse", feature = "websocket-stream")), allow(unused, unreachable_code))]
+
 #[allow(missing_docs)]
 #[rustfmt::skip]
 mod generated;
 mod sse;
+mod validate;
 
 use std::pin::Pin;
 use std::task::{Context, Poll};
@@ -17,6 +21,7 @@ use tokio_util::sync::CancellationToken;
 
 pub use generated::*;
 pub use sse::{SseParser, SseRecord};
+pub use validate::is_stable_id;
 
 /// Why a stream could not be read.
 #[derive(Debug, thiserror::Error)]
@@ -69,8 +74,13 @@ pub fn decode_message(text: &str) -> Result<StreamMessage, StreamError> {
     decode_message_value(value)
 }
 
-fn decode_message_value(value: serde_json::Value) -> Result<StreamMessage, StreamError> {
-    serde_json::from_value(value).map_err(|error| StreamError::Malformed(error.to_string()))
+/// Decodes a message after checking it against the schema, and its IDs against the rules the
+/// schema cannot express: a target may then rely on every range the schema states.
+pub fn decode_message_value(value: serde_json::Value) -> Result<StreamMessage, StreamError> {
+    validate::schema(&value).map_err(StreamError::Malformed)?;
+    let message = serde_json::from_value(value).map_err(|error| StreamError::Malformed(error.to_string()))?;
+    validate::rules(&message).map_err(StreamError::Malformed)?;
+    Ok(message)
 }
 
 /// Reconnection delays: doubling from `initial` up to `maximum`.
@@ -122,6 +132,31 @@ impl MessageStream {
     pub fn from_receiver(receiver: mpsc::Receiver<Result<StreamMessage, StreamError>>) -> Self {
         Self { receiver, cancel: CancellationToken::new() }
     }
+}
+
+/// Stream messages from stdin, one JSON message per line, and a receiver that fires when stdin
+/// closes: how a JavaScript host feeds a runtime it runs as a child process. A malformed line ends the stream with its error, as a malformed SSE record does.
+pub fn stdin() -> (MessageStream, tokio::sync::oneshot::Receiver<()>) {
+    use tokio::io::AsyncBufReadExt;
+    let (sender, receiver) = tokio::sync::mpsc::channel(64);
+    let (closed_tx, closed_rx) = tokio::sync::oneshot::channel();
+    tokio::spawn(async move {
+        let mut lines = tokio::io::BufReader::new(tokio::io::stdin()).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            if line.trim().is_empty() {
+                continue;
+            }
+            let message = decode_message(&line);
+            let malformed = message.is_err();
+            if sender.send(message).await.is_err() || malformed {
+                break;
+            }
+        }
+        // Keep reading after a malformed line ends the stream, so closing stdin still shuts down.
+        while let Ok(Some(_)) = lines.next_line().await {}
+        let _ = closed_tx.send(());
+    });
+    (MessageStream::from_receiver(receiver), closed_rx)
 }
 
 /// Follows the stream at `url`: server-sent events for `http:` and `https:`, a WebSocket for `ws:`
@@ -251,6 +286,24 @@ mod tests {
         assert_eq!(retry.delay(1), Duration::from_millis(500));
         assert_eq!(retry.delay(3), Duration::from_secs(2));
         assert_eq!(retry.delay(10), Duration::from_secs(10));
+    }
+
+    /// Numbers read as JavaScript wrote them: correctly rounded, so a value the composer wrote in
+    /// its shortest form is the same `f64` here (the text page prints numbers as JavaScript does).
+    /// Without serde_json's `float_roundtrip`, some came back one ulp off, even its own output.
+    #[test]
+    fn numbers_round_trip_exactly() {
+        for value in [
+            1.777_777_777_777_778_2e86_f64,
+            0.300_000_000_000_000_04,
+            1.920_333_323_333_333_7e102,
+            5e-324,
+            1.7976931348623157e308,
+        ] {
+            let text = serde_json::to_string(&value).expect("a number encodes");
+            let parsed: f64 = serde_json::from_str(&text).expect("a number decodes");
+            assert_eq!(parsed.to_bits(), value.to_bits(), "{text}");
+        }
     }
 
     #[test]
