@@ -148,7 +148,7 @@ proptest! {
     ) {
         let (desired, inputs) = &desired_states()[index];
         let show = desired.id.clone();
-        let Ok(plan) = plan(PlannerInput { desired, observed: &observed, inputs, settled_active_scene: None }) else {
+        let Ok(plan) = plan(PlannerInput { desired, observed: &observed, inputs, settled_active_scene: None, program: true }) else {
             return Ok(());
         };
         let managed_scenes: HashSet<&str> = observed.scenes.iter().filter(|scene| in_namespace(&scene.scene_name, &show)).map(|scene| scene.scene_uuid.as_str()).collect();

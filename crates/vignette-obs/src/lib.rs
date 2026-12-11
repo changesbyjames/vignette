@@ -32,6 +32,7 @@ pub mod process_plugin;
 mod runtime;
 #[cfg(feature = "builtins")]
 pub mod sources;
+pub mod stack;
 
 pub use vignette_target::{assets, status, stream};
 

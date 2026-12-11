@@ -19,6 +19,12 @@ export interface ObsTargetOptions {
    * Default `vignette/obs` in the user's cache directory.
    */
   readonly dir?: string;
+  /**
+   * Whether to put the show's active scene on program. Default `true`; `false` for a show
+   * something else puts on air, such as an `obsStack` layer, which never touches the
+   * program scene.
+   */
+  readonly program?: boolean;
   /** Source plugins besides the built-ins; later ones win per kind. */
   readonly sources?: readonly ObsPlugin[];
   /** The `vignette-obs` runtime binary; default `VIGNETTE_OBS_BINARY`, then this platform's package. */
@@ -65,6 +71,7 @@ export function obsTarget(options: ObsTargetOptions = {}): Target {
     "--status-json",
     "--quiet",
     ...flags.flatMap(([flag, value]) => (value === undefined ? [] : [flag, value])),
+    ...(options.program === false ? ["--no-program"] : []),
     ...(options.sources ?? []).flatMap((plugin) => ["--source", plugin.binary]),
   ];
   const child = spawn(options.binary ?? obsRuntimeBinary(), args, {

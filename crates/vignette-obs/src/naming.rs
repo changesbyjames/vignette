@@ -45,6 +45,21 @@ pub fn parse_managed_name(name: &str, show: &str) -> Option<ManagedName> {
     }
 }
 
+/// The show whose namespace a name is in: `<show>` of `vignette/<show>` or `vignette/<show>/<id>`.
+/// `None` for anything else, operator-made names included.
+pub fn managed_show_of(name: &str) -> Option<&str> {
+    let parts: Vec<&str> = name.split(SEPARATOR).collect();
+    let (Some(&PREFIX), Some(&show)) = (parts.first(), parts.get(1)) else { return None };
+    if !is_stable_id(show) {
+        return None;
+    }
+    match parts.len() {
+        2 => Some(show),
+        3 if is_stable_id(parts[2]) => Some(show),
+        _ => None,
+    }
+}
+
 /// A stable ID, as `core/ids.ts` defines it: an alphanumeric first character, then letters,
 /// numbers, `.`, `_` or `-`.
 pub fn is_stable_id(id: &str) -> bool {
@@ -68,5 +83,14 @@ mod tests {
         assert_eq!(parse_managed_name("vignette/other/main", "show"), None);
         assert_eq!(parse_managed_name("operator/desk", "show"), None);
         assert_eq!(parse_managed_name("vignette/show/a/b", "show"), None);
+    }
+
+    #[test]
+    fn reads_the_show_of_a_managed_name() {
+        assert_eq!(managed_show_of("vignette/show"), Some("show"));
+        assert_eq!(managed_show_of("vignette/show/main"), Some("show"));
+        assert_eq!(managed_show_of("vignette/show/a/b"), None);
+        assert_eq!(managed_show_of("vignette"), None);
+        assert_eq!(managed_show_of("Operator's scene"), None);
     }
 }

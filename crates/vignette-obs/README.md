@@ -31,6 +31,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
   stacking, visibility, audio, managed filters and the program scene.
 - Re-reads OBS after every change it makes or sees, until there is nothing left to do.
 - Never touches anything outside `vignette/<show>`, and refuses a stream for another show.
+- With `ObsRuntimeBuilder::program(false)` (`--no-program`), never sets the program scene: for a
+  layer of a stack. `stack::ObsStack` (`vignette-obs - --stack <id>`) nests several shows' scenes in
+  one scene, `vignette/<id>`, bottom layer first with only each layer's active scene shown, and puts
+  it on program; `@strangecyan/vignette/obs`'s `obsStack` drives one per stack.
 
 ## Plugins
 

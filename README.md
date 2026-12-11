@@ -954,11 +954,13 @@ scenes of any other show are removed, and OBS frees their inputs with them: a dr
 what an earlier run left. Two layers for the same show, or a layer for a show named as the stack,
 are left out and say so in `stack.status.layers`. A layer may carry its own `sources`, in place of
 the stack's, for a stream from elsewhere that should be given fewer plugins than the stack's own.
-Every option but `id`, `program`, `prune` and `transport` (a factory: one connection per layer, and
-one for the stack) is the targets' own.
+Every option but `id`, `program` and `prune` is the targets' own. Each layer runs its own
+`vignette-obs`, and the stack's scene is converged by one more, `vignette-obs - --stack <id>`, which
+reads the layers' settled scenes from its stdin; a Rust program can use
+`vignette_obs::stack::ObsStack` directly.
 
-`obsTarget({ program: false })` alone never touches the program scene, for a show something else
-puts on air.
+`obsTarget({ program: false })` (`vignette-obs --no-program`) alone never touches the program scene,
+for a show something else puts on air.
 
 ---
 

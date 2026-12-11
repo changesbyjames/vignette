@@ -2,7 +2,9 @@
 //! linked in, so a Rust project can build its own `vignette-obs` with its plugins compiled in.
 //!
 //! `vignette-obs <stream-url>` follows a show's stream and converges a local OBS to it, as
-//! `vignette obs` does, with the same flags. SIGINT or SIGTERM shuts down gracefully (every
+//! `vignette obs` does, with the same flags. `vignette-obs - --stack <id>` converges a stack's
+//! scene instead ([`vignette_obs::stack`]): each stdin line is a `StackDesired`, as
+//! `@strangecyan/vignette/obs`'s `obsStack` writes them. SIGINT or SIGTERM shuts down gracefully (every
 //! source's handle is disposed while OBS is still connected); a second signal exits at once.
 
 use std::path::PathBuf;
@@ -34,6 +36,16 @@ struct Args {
     /// user's cache directory).
     #[arg(long)]
     dir: Option<PathBuf>,
+    /// Never set the program scene: for a show something else puts on air, such as a stack's
+    /// layer.
+    #[arg(long = "no-program")]
+    no_program: bool,
+    /// Converge the scene of the stack `<id>`, `vignette/<id>`, instead of following a stream:
+    /// the stream must be `-`, and each stdin line gives the stack's layers as JSON,
+    /// `{"revision", "layers": [{"show", "scenes", "active"}], "keep"}`. With `--no-program`, the
+    /// stack's scene never goes on program.
+    #[arg(long, value_name = "ID")]
+    stack: Option<String>,
     /// Also write each status change to stdout as one JSON line, for tools.
     #[arg(long = "status-json")]
     status_json: bool,
@@ -71,7 +83,86 @@ async fn cli(plugins: Vec<Arc<dyn ObsSourcePlugin>>) -> ExitCode {
 }
 
 async fn run(args: Args, plugins: Vec<Arc<dyn ObsSourcePlugin>>) -> Result<(), Box<dyn std::error::Error>> {
-    let mut builder = ObsRuntime::builder().url(&args.obs_url);
+    match args.stack.clone() {
+        Some(id) => run_stack(args, id).await,
+        None => run_stream(args, plugins).await,
+    }
+}
+
+/// Converges a stack's scene to the layers each stdin line gives, until stdin closes.
+async fn run_stack(args: Args, id: String) -> Result<(), Box<dyn std::error::Error>> {
+    use tokio::io::AsyncBufReadExt;
+    use vignette_obs::stack::{ObsStack, ObsStackOptions, StackDesired};
+
+    if args.stream != "-" {
+        return Err("--stack reads its layers from stdin: give '-' as the stream.".into());
+    }
+    let mut options = ObsStackOptions::new(id, &args.obs_url);
+    options.password = args.password.clone();
+    options.program = !args.no_program;
+    let stack = ObsStack::start(options);
+    let reporter =
+        tokio::spawn(report_stack(stack.watch_status(), stack.scene().to_owned(), args.status_json, !args.quiet));
+    let mut lines = tokio::io::BufReader::new(tokio::io::stdin()).lines();
+    let reading = async {
+        while let Ok(Some(line)) = lines.next_line().await {
+            if line.trim().is_empty() {
+                continue;
+            }
+            match serde_json::from_str::<StackDesired>(&line) {
+                Ok(desired) => stack.set(desired),
+                Err(error) => eprintln!("Ignoring a malformed stack line: {error}"),
+            }
+        }
+    };
+    tokio::select! {
+        () = shutdown_signal() => {}
+        () = reading => {}
+    }
+    tokio::spawn(async {
+        shutdown_signal().await;
+        std::process::exit(130);
+    });
+    stack.shutdown().await;
+    // The stack's task has ended, closing its status: the reporter writes the last and returns.
+    let _ = reporter.await;
+    Ok(())
+}
+
+/// Writes the stack's status lines, as [`report`] does a runtime's.
+async fn report_stack(
+    mut status: tokio::sync::watch::Receiver<vignette_obs::stack::StackStatus>,
+    scene: String,
+    json: bool,
+    human: bool,
+) {
+    use std::io::Write as _;
+    let mut last_line = String::new();
+    let mut last_json = String::new();
+    loop {
+        let current = status.borrow_and_update().clone();
+        if json {
+            let line = current.to_json_line();
+            if line != last_json {
+                let mut stdout = std::io::stdout().lock();
+                let _ = writeln!(stdout, "{line}");
+                let _ = stdout.flush();
+                last_json = line;
+            }
+        }
+        let line = current.describe(&scene);
+        if human && line != last_line {
+            eprintln!("{line}");
+            last_line = line;
+        }
+        if status.changed().await.is_err() {
+            return;
+        }
+    }
+}
+
+async fn run_stream(args: Args, plugins: Vec<Arc<dyn ObsSourcePlugin>>) -> Result<(), Box<dyn std::error::Error>> {
+    let mut builder = ObsRuntime::builder().url(&args.obs_url).program(!args.no_program);
     for plugin in plugins {
         builder = builder.plugin_arc(plugin);
     }

@@ -31,10 +31,13 @@ pub struct PlannerInput<'a> {
     pub inputs: &'a HashMap<String, ObsInput>,
     /// The `activeScene` of the last settled snapshot; the program scene is set only on change.
     pub settled_active_scene: Option<&'a str>,
+    /// Whether to set the program scene to the active scene. `false` for a show something else
+    /// puts on air, such as a stack.
+    pub program: bool,
 }
 
 /// Plans an update: create the registry, scenes and inputs, place and transform items, set the
-/// program scene, then remove what is gone. Only resources in `vignette/<show>` are addressed.
+/// program scene (unless `program` is false), then remove what is gone. Only resources in `vignette/<show>` are addressed.
 pub fn plan(input: PlannerInput<'_>) -> Result<Plan, Vec<String>> {
     let mut planning = Planning {
         input,
@@ -57,7 +60,9 @@ pub fn plan(input: PlannerInput<'_>) -> Result<Plan, Vec<String>> {
     for scene in &input.desired.scenes {
         planning.plan_scene_items(scene);
     }
-    planning.plan_program_scene();
+    if input.program {
+        planning.plan_program_scene();
+    }
     if planning.managed.duplicate_placements.is_empty() {
         planning.prune();
     }

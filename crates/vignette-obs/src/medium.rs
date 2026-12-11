@@ -55,6 +55,8 @@ pub(crate) struct ObsConfig {
     pub retry: RetryOptions,
     pub clock: Arc<dyn Clock>,
     pub assets: Arc<AssetStore>,
+    /// Whether to put the active scene on program.
+    pub program: bool,
 }
 
 /// Whether plugin creates may run: once OBS is observed (its input kinds known), or never.
@@ -466,14 +468,7 @@ impl Obs {
 
     /// Capped exponential backoff for `attempt`, randomised by the jitter ratio.
     fn backoff(&self, attempt: u32) -> std::time::Duration {
-        let retry = &self.config.retry;
-        let initial = retry.initial_delay.as_millis().max(1) as f64;
-        let maximum = (retry.maximum_delay.as_millis() as f64).max(initial);
-        let jitter = retry.jitter_ratio.clamp(0.0, 1.0);
-        let base = (initial * 2f64.powi(attempt.min(30) as i32)).min(maximum);
-        let random = self.config.clock.random();
-        let delay = (base * (1.0 + (random * 2.0 - 1.0) * jitter)).round().max(0.0);
-        std::time::Duration::from_millis(delay as u64)
+        crate::runtime::backoff(&self.config.retry, attempt, self.config.clock.random())
     }
 
     fn spawn_timer(&self, token: u64, delay: std::time::Duration, cancel: CancellationToken) {
@@ -568,6 +563,7 @@ impl Obs {
             observed,
             inputs: &desired.inputs,
             settled_active_scene: self.settled_active_scene.as_deref(),
+            program: self.config.program,
         });
         let generation = desired.generation;
         match result {

@@ -81,6 +81,7 @@ fn the_rust_planner_plans_as_the_typescript_planner_does() {
             observed: &call.observed,
             inputs: &inputs,
             settled_active_scene: call.settled_active_scene.as_deref(),
+            program: true,
         });
         let actual = match result {
             Ok(plan) => json!({ "ok": true, "plan": plan }),

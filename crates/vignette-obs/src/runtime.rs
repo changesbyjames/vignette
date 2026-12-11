@@ -38,6 +38,17 @@ impl Default for RetryOptions {
     }
 }
 
+/// Capped exponential backoff for `attempt`, randomised by `retry`'s jitter ratio with `random`
+/// (in `[0, 1)`).
+pub(crate) fn backoff(retry: &RetryOptions, attempt: u32, random: f64) -> Duration {
+    let initial = retry.initial_delay.as_millis().max(1) as f64;
+    let maximum = (retry.maximum_delay.as_millis() as f64).max(initial);
+    let jitter = retry.jitter_ratio.clamp(0.0, 1.0);
+    let base = (initial * 2f64.powi(attempt.min(30) as i32)).min(maximum);
+    let delay = (base * (1.0 + (random * 2.0 - 1.0) * jitter)).round().max(0.0);
+    Duration::from_millis(delay as u64)
+}
+
 /// Why building a runtime failed.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
@@ -62,6 +73,7 @@ pub struct ObsRuntimeBuilder {
     retry: RetryOptions,
     fetch: Option<AssetFetcher>,
     clock: Arc<dyn Clock>,
+    program: bool,
 }
 
 impl std::fmt::Debug for ObsRuntimeBuilder {
@@ -81,6 +93,7 @@ impl Default for ObsRuntimeBuilder {
             retry: RetryOptions::default(),
             fetch: None,
             clock: Arc::new(SystemClock),
+            program: true,
         }
     }
 }
@@ -135,6 +148,13 @@ impl ObsRuntimeBuilder {
         self
     }
 
+    /// Whether to put the show's active scene on program. Default `true`; `false` for a show
+    /// something else puts on air, such as a stack's layer, which never touches the program scene.
+    pub fn program(mut self, program: bool) -> Self {
+        self.program = program;
+        self
+    }
+
     /// Timers and jitter; tests pass a manual clock.
     pub fn clock(mut self, clock: impl Clock) -> Self {
         self.clock = Arc::new(clock);
@@ -161,6 +181,7 @@ impl ObsRuntimeBuilder {
             retry: self.retry,
             clock: self.clock,
             assets: Arc::clone(&assets),
+            program: self.program,
         });
         let kinds = Some(medium.kinds());
         let kernel = Kernel::start(Arc::new(medium), KernelOptions { assets, fetch: self.fetch, kinds });
