@@ -66,7 +66,7 @@ One package, Node 22 or newer. Subpath exports keep each environment's code sepa
 | `@strangecyan/vignette/dom`         | `domTarget` for pages without React, the built-in plugins (`colorDom`, …)                                       | browsers                           |
 | `@strangecyan/vignette/obs`         | `obsTarget`, which runs the Rust OBS runtime; `ObsPlugin`, `platformBinary`                                     | Node, Bun, Electron main           |
 | `@strangecyan/vignette/obs/testing` | `FakeObs`, an in-memory OBS for testing OBS runtimes and tools                                                  | Node                               |
-| `@strangecyan/vignette/native`      | `nativeTarget`, which runs the experimental native runtime (no OBS) and configures its outputs                  | Node, Bun, Electron main           |
+| `@strangecyan/vignette/native`      | `nativeTarget` and `nativeStack`, which run the experimental native runtime (no OBS) and configure its outputs  | Node, Bun, Electron main           |
 | `@strangecyan/vignette/frame`       | `frame`, for shows to import                                                                                    | Node and browsers                  |
 | `@strangecyan/vignette/frame/mount` | `mountFrames`, the frame page's entry; `bundle` imports it                                                      | browsers                           |
 | `@strangecyan/vignette/bundle`      | `bundle()`: frames page, frame bundle, hashed assets; `scanAssets`                                              | Node                               |
@@ -962,6 +962,14 @@ reads the layers' settled scenes from its stdin; a Rust program can use
 
 `obsTarget({ program: false })` (`vignette-obs --no-program`) alone never touches the program scene,
 for a show something else puts on air.
+
+**Stacking natively.** `nativeStack` from `@strangecyan/vignette/native` does for the native runtime
+what `obsStack` does for OBS, in one process: `stack.set([{ id, stream }])`, bottom first. Each
+layer follows its own stream with its own sources; the program draws each layer's active scene over
+the ones below, in the bottom layer's canvas when the encoder starts (it keeps that frame, so moving
+and dropping layers never interrupts the outputs), fitting a layer of another shape inside, and each
+show's mix is its own bus. Its other options, `configure`, `outputs` and `stats` are
+`nativeTarget`'s, and `stack.status.layers` reports each layer's show, scene and target status.
 
 ---
 
