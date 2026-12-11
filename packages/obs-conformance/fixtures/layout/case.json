@@ -1,0 +1,1024 @@
+{
+  "description": "Nested Yoga layout with contain, cover and stretch fits, a crop, alignment, rotation, opacity and a hidden layer.",
+  "setup": {
+    "kind": "setup",
+    "id": "layout",
+    "canvas": {
+      "width": 1920,
+      "height": 1080,
+      "frameRate": 30
+    },
+    "assets": {
+      "version": "conformance",
+      "entries": [
+        {
+          "name": "clip.mp4",
+          "hash": "sha256-Uq/V+7dLbGZkxfBmia+/6LUzF/tWQ90veInXAYmX5ug="
+        },
+        {
+          "name": "logo.png",
+          "hash": "sha256-Iu8TUZWFbfcj/gc8TTB3H6TUSLOJFNBDvbSeNPlmqOA="
+        },
+        {
+          "name": "tone.wav",
+          "hash": "sha256-6HfQJ2fG2ot1M9XEw1JwMWT1mQ2ZrlfouR3ipaMnI7w="
+        }
+      ]
+    },
+    "serve": {}
+  },
+  "steps": [
+    {
+      "kind": "update",
+      "note": "lay out",
+      "snapshot": {
+        "revision": 1,
+        "id": "layout",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "sources": [
+          {
+            "id": "main.bg",
+            "kind": "color",
+            "props": {
+              "color": "#111827"
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          },
+          {
+            "id": "main.side",
+            "kind": "color",
+            "props": {
+              "color": "#f97316"
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          },
+          {
+            "id": "main.contain",
+            "kind": "image",
+            "props": {
+              "src": "logo.png",
+              "size": {
+                "width": 256,
+                "height": 256
+              }
+            },
+            "size": {
+              "width": 256,
+              "height": 256
+            }
+          },
+          {
+            "id": "main.cover",
+            "kind": "image",
+            "props": {
+              "src": "logo.png",
+              "size": {
+                "width": 256,
+                "height": 256
+              }
+            },
+            "size": {
+              "width": 256,
+              "height": 256
+            }
+          },
+          {
+            "id": "main.stretch",
+            "kind": "image",
+            "props": {
+              "src": "logo.png",
+              "size": {
+                "width": 256,
+                "height": 256
+              }
+            },
+            "size": {
+              "width": 256,
+              "height": 256
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "bg",
+                "sourceId": "main.bg",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 1920,
+                    "height": 1080
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "side",
+                "sourceId": "main.side",
+                "frame": {
+                  "x": 60,
+                  "y": 60,
+                  "width": 360,
+                  "height": 960
+                },
+                "placement": {
+                  "destination": {
+                    "x": 60,
+                    "y": 60,
+                    "width": 360,
+                    "height": 960
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "contain",
+                "sourceId": "main.contain",
+                "frame": {
+                  "x": 444,
+                  "y": 60,
+                  "width": 1416,
+                  "height": 396
+                },
+                "placement": {
+                  "destination": {
+                    "x": 444,
+                    "y": 60,
+                    "width": 396,
+                    "height": 396
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "left",
+                    "vertical": "center"
+                  },
+                  "fit": "contain"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "cover",
+                "sourceId": "main.cover",
+                "frame": {
+                  "x": 444,
+                  "y": 480,
+                  "width": 1416,
+                  "height": 396
+                },
+                "placement": {
+                  "destination": {
+                    "x": 444,
+                    "y": 480,
+                    "width": 1416,
+                    "height": 396
+                  },
+                  "sourceCrop": {
+                    "top": 92,
+                    "right": 0,
+                    "bottom": 92,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "cover"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "stretch",
+                "sourceId": "main.stretch",
+                "frame": {
+                  "x": 444,
+                  "y": 900,
+                  "width": 1416,
+                  "height": 120
+                },
+                "placement": {
+                  "destination": {
+                    "x": 444,
+                    "y": 900,
+                    "width": 1416,
+                    "height": 120
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 16,
+                    "bottom": 0,
+                    "left": 16
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  }
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "update",
+      "note": "resize, rotate and fade",
+      "snapshot": {
+        "revision": 2,
+        "id": "layout",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "sources": [
+          {
+            "id": "main.bg",
+            "kind": "color",
+            "props": {
+              "color": "#111827"
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          },
+          {
+            "id": "main.side",
+            "kind": "color",
+            "props": {
+              "color": "#f97316"
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          },
+          {
+            "id": "main.contain",
+            "kind": "image",
+            "props": {
+              "src": "logo.png",
+              "size": {
+                "width": 256,
+                "height": 256
+              }
+            },
+            "size": {
+              "width": 256,
+              "height": 256
+            }
+          },
+          {
+            "id": "main.cover",
+            "kind": "image",
+            "props": {
+              "src": "logo.png",
+              "size": {
+                "width": 256,
+                "height": 256
+              }
+            },
+            "size": {
+              "width": 256,
+              "height": 256
+            }
+          },
+          {
+            "id": "main.stretch",
+            "kind": "image",
+            "props": {
+              "src": "logo.png",
+              "size": {
+                "width": 256,
+                "height": 256
+              }
+            },
+            "size": {
+              "width": 256,
+              "height": 256
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "bg",
+                "sourceId": "main.bg",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 1920,
+                    "height": 1080
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "side",
+                "sourceId": "main.side",
+                "frame": {
+                  "x": 60,
+                  "y": 60,
+                  "width": 480,
+                  "height": 960
+                },
+                "placement": {
+                  "destination": {
+                    "x": 60,
+                    "y": 60,
+                    "width": 480,
+                    "height": 960
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 5
+              },
+              {
+                "id": "contain",
+                "sourceId": "main.contain",
+                "frame": {
+                  "x": 588,
+                  "y": 60,
+                  "width": 1272,
+                  "height": 372
+                },
+                "placement": {
+                  "destination": {
+                    "x": 588,
+                    "y": 60,
+                    "width": 372,
+                    "height": 372
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "left",
+                    "vertical": "center"
+                  },
+                  "fit": "contain"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "cover",
+                "sourceId": "main.cover",
+                "frame": {
+                  "x": 588,
+                  "y": 480,
+                  "width": 1272,
+                  "height": 372
+                },
+                "placement": {
+                  "destination": {
+                    "x": 588,
+                    "y": 480,
+                    "width": 1272,
+                    "height": 372
+                  },
+                  "sourceCrop": {
+                    "top": 91,
+                    "right": 0,
+                    "bottom": 91,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "cover"
+                },
+                "visible": true,
+                "opacity": 0.5,
+                "rotation": 0
+              },
+              {
+                "id": "stretch",
+                "sourceId": "main.stretch",
+                "frame": {
+                  "x": 588,
+                  "y": 900,
+                  "width": 1272,
+                  "height": 120
+                },
+                "placement": {
+                  "destination": {
+                    "x": 588,
+                    "y": 900,
+                    "width": 1272,
+                    "height": 120
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 16,
+                    "bottom": 0,
+                    "left": 16
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  }
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "update",
+      "note": "hide a layer",
+      "snapshot": {
+        "revision": 3,
+        "id": "layout",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "sources": [
+          {
+            "id": "main.bg",
+            "kind": "color",
+            "props": {
+              "color": "#111827"
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          },
+          {
+            "id": "main.side",
+            "kind": "color",
+            "props": {
+              "color": "#f97316"
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          },
+          {
+            "id": "main.contain",
+            "kind": "image",
+            "props": {
+              "src": "logo.png",
+              "size": {
+                "width": 256,
+                "height": 256
+              }
+            },
+            "size": {
+              "width": 256,
+              "height": 256
+            }
+          },
+          {
+            "id": "main.cover",
+            "kind": "image",
+            "props": {
+              "src": "logo.png",
+              "size": {
+                "width": 256,
+                "height": 256
+              }
+            },
+            "size": {
+              "width": 256,
+              "height": 256
+            }
+          },
+          {
+            "id": "main.stretch",
+            "kind": "image",
+            "props": {
+              "src": "logo.png",
+              "size": {
+                "width": 256,
+                "height": 256
+              }
+            },
+            "size": {
+              "width": 256,
+              "height": 256
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "bg",
+                "sourceId": "main.bg",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 1920,
+                    "height": 1080
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "side",
+                "sourceId": "main.side",
+                "frame": {
+                  "x": 60,
+                  "y": 60,
+                  "width": 480,
+                  "height": 960
+                },
+                "placement": {
+                  "destination": {
+                    "x": 60,
+                    "y": 60,
+                    "width": 480,
+                    "height": 960
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 5
+              },
+              {
+                "id": "contain",
+                "sourceId": "main.contain",
+                "frame": {
+                  "x": 588,
+                  "y": 60,
+                  "width": 1272,
+                  "height": 372
+                },
+                "placement": {
+                  "destination": {
+                    "x": 588,
+                    "y": 60,
+                    "width": 372,
+                    "height": 372
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "left",
+                    "vertical": "center"
+                  },
+                  "fit": "contain"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "cover",
+                "sourceId": "main.cover",
+                "frame": {
+                  "x": 588,
+                  "y": 480,
+                  "width": 1272,
+                  "height": 372
+                },
+                "placement": {
+                  "destination": {
+                    "x": 588,
+                    "y": 480,
+                    "width": 1272,
+                    "height": 372
+                  },
+                  "sourceCrop": {
+                    "top": 91,
+                    "right": 0,
+                    "bottom": 91,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "cover"
+                },
+                "visible": true,
+                "opacity": 0.5,
+                "rotation": 0
+              },
+              {
+                "id": "stretch",
+                "sourceId": "main.stretch",
+                "frame": {
+                  "x": 588,
+                  "y": 900,
+                  "width": 1272,
+                  "height": 120
+                },
+                "placement": {
+                  "destination": {
+                    "x": 588,
+                    "y": 900,
+                    "width": 1272,
+                    "height": 120
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 16,
+                    "bottom": 0,
+                    "left": 16
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  }
+                },
+                "visible": false,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "update",
+      "note": "back to the first layout",
+      "snapshot": {
+        "revision": 4,
+        "id": "layout",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "sources": [
+          {
+            "id": "main.bg",
+            "kind": "color",
+            "props": {
+              "color": "#111827"
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          },
+          {
+            "id": "main.side",
+            "kind": "color",
+            "props": {
+              "color": "#f97316"
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          },
+          {
+            "id": "main.contain",
+            "kind": "image",
+            "props": {
+              "src": "logo.png",
+              "size": {
+                "width": 256,
+                "height": 256
+              }
+            },
+            "size": {
+              "width": 256,
+              "height": 256
+            }
+          },
+          {
+            "id": "main.cover",
+            "kind": "image",
+            "props": {
+              "src": "logo.png",
+              "size": {
+                "width": 256,
+                "height": 256
+              }
+            },
+            "size": {
+              "width": 256,
+              "height": 256
+            }
+          },
+          {
+            "id": "main.stretch",
+            "kind": "image",
+            "props": {
+              "src": "logo.png",
+              "size": {
+                "width": 256,
+                "height": 256
+              }
+            },
+            "size": {
+              "width": 256,
+              "height": 256
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "bg",
+                "sourceId": "main.bg",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 1920,
+                    "height": 1080
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "side",
+                "sourceId": "main.side",
+                "frame": {
+                  "x": 60,
+                  "y": 60,
+                  "width": 360,
+                  "height": 960
+                },
+                "placement": {
+                  "destination": {
+                    "x": 60,
+                    "y": 60,
+                    "width": 360,
+                    "height": 960
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "contain",
+                "sourceId": "main.contain",
+                "frame": {
+                  "x": 444,
+                  "y": 60,
+                  "width": 1416,
+                  "height": 396
+                },
+                "placement": {
+                  "destination": {
+                    "x": 444,
+                    "y": 60,
+                    "width": 396,
+                    "height": 396
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "left",
+                    "vertical": "center"
+                  },
+                  "fit": "contain"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "cover",
+                "sourceId": "main.cover",
+                "frame": {
+                  "x": 444,
+                  "y": 480,
+                  "width": 1416,
+                  "height": 396
+                },
+                "placement": {
+                  "destination": {
+                    "x": 444,
+                    "y": 480,
+                    "width": 1416,
+                    "height": 396
+                  },
+                  "sourceCrop": {
+                    "top": 92,
+                    "right": 0,
+                    "bottom": 92,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "cover"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "stretch",
+                "sourceId": "main.stretch",
+                "frame": {
+                  "x": 444,
+                  "y": 900,
+                  "width": 1416,
+                  "height": 120
+                },
+                "placement": {
+                  "destination": {
+                    "x": 444,
+                    "y": 900,
+                    "width": 1416,
+                    "height": 120
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 16,
+                    "bottom": 0,
+                    "left": 16
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  }
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

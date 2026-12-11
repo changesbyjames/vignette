@@ -14,3 +14,9 @@ examples/studio/.vite/
 .pnpm-store
 examples/kitchen-sink/public/
 examples/soak/public/
+
+# Cargo
+/target/
+
+# Native binaries, built by scripts/native-packages.mjs
+npm/*/bin/

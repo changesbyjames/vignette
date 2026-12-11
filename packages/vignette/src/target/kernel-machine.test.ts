@@ -74,9 +74,9 @@ function harness() {
       },
     },
   });
-  // Every kind has a plugin except "moq".
+  // Every kind used here has a plugin except "moq".
   const actor = createActor(machine, {
-    input: { assets: true, plugins: new Set(["color"]) },
+    input: { assets: true, plugins: new Set(["color", "image"]) },
   });
   actor.start();
   return { actor, creates, applies, stages, disposed, evicted, routed };
@@ -107,6 +107,10 @@ function setup(assets = 0): SetupMessage {
 
 function color(id: string, value = "#000000"): Source {
   return { id, kind: "color", props: { color: value }, size: { width: 10, height: 10 } };
+}
+
+function image(id: string): Source {
+  return { id, kind: "image", props: { src: "logo.png" }, size: { width: 10, height: 10 } };
 }
 
 function snapshot(revision: number, sources: readonly Source[]): Snapshot {
@@ -261,11 +265,79 @@ describe("target kernel machine", () => {
     ]);
   });
 
+  it("replaces a live handle whose source changed kind under the same ID", async () => {
+    const kernel = await ready();
+    const colorHandle: FakeHandle = { name: "color" };
+    update(kernel, 1, [color("a")]);
+    await flush();
+    kernel.creates[0]?.send({
+      type: "handleCreated",
+      id: "a",
+      handle: colorHandle,
+      source: color("a"),
+    });
+    await finishApply(kernel);
+    await finishApply(kernel);
+    expect(statuses(kernel)).toEqual({ a: "live" });
+
+    update(kernel, 2, [image("a")]);
+    await flush();
+    // The color plugin never sees the image's props: its handle goes, and the image is created.
+    expect(kernel.applies[2]?.plan.updates).toEqual([]);
+    expect(kernel.applies[2]?.plan.disposals).toEqual([colorHandle]);
+    expect(kernel.creates.map((call) => call.source.kind)).toEqual(["color", "image"]);
+    expect(statuses(kernel)).toEqual({ a: "preparing" });
+
+    const imageHandle: FakeHandle = { name: "image" };
+    kernel.creates[1]?.send({
+      type: "handleCreated",
+      id: "a",
+      handle: imageHandle,
+      source: image("a"),
+    });
+    await finishApply(kernel);
+    expect(kernel.applies[3]?.plan.handles).toEqual(new Map([["a", imageHandle]]));
+    expect(statuses(kernel)).toEqual({ a: "live" });
+  });
+
+  it("abandons a pending create when its source changes kind, and ignores what it sends", async () => {
+    const kernel = await ready();
+    update(kernel, 1, [color("a")]);
+    await flush();
+    await finishApply(kernel);
+    update(kernel, 2, [image("a")]);
+    await flush();
+    expect(kernel.creates[0]?.stopped).toBe(true);
+    expect(kernel.creates.map((call) => call.source.kind)).toEqual(["color", "image"]);
+
+    // A late result from the color creator neither replaces the image nor fails the source.
+    kernel.creates[0]?.send({
+      type: "handleCreated",
+      id: "a",
+      handle: { name: "color" },
+      source: color("a"),
+    });
+    kernel.creates[0]?.send({
+      type: "handleFailed",
+      id: "a",
+      kind: "color",
+      error: new Error("late"),
+    });
+    await finishApply(kernel);
+    expect(statuses(kernel)).toEqual({ a: "preparing" });
+    expect(kernel.creates[1]?.stopped).toBe(false);
+  });
+
   it("marks a rejected create or a failed handle update as a source error and carries on", async () => {
     const kernel = await ready();
     update(kernel, 1, [color("a"), color("b")]);
     await flush();
-    kernel.creates[0]?.send({ type: "handleFailed", id: "a", error: new Error("boom") });
+    kernel.creates[0]?.send({
+      type: "handleFailed",
+      id: "a",
+      kind: "color",
+      error: new Error("boom"),
+    });
     kernel.creates[1]?.send({
       type: "handleCreated",
       id: "b",

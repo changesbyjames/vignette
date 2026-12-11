@@ -1,0 +1,23 @@
+{
+  "name": "@strangecyan/vignette-moq-obs-linux-arm64",
+  "version": "3.1.1",
+  "description": "vignette-moq-obs for linux arm64, run by @strangecyan/vignette-moq.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/changesbyjames/vignette.git",
+    "directory": "npm/vignette-moq-obs-linux-arm64"
+  },
+  "os": [
+    "linux"
+  ],
+  "cpu": [
+    "arm64"
+  ],
+  "files": [
+    "bin"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}

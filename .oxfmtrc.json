@@ -19,6 +19,10 @@
     "playwright-report/",
     "test-results/",
     "tools/",
-    "packages/vignette/vendor/"
+    "packages/vignette/vendor/",
+    "packages/obs-conformance/fixtures/",
+    "crates/vignette-target/schema/",
+    "target/",
+    "crates/vignette-obs/tests/fixtures/"
   ]
 }

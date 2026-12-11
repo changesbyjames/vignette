@@ -18,7 +18,8 @@ Options:
   --obs                Also drive the local OBS
   --obs-url <url>      obs-websocket URL with --obs (default: ws://127.0.0.1:4455)
   --password <value>   obs-websocket password with --obs
-  --source <module>    Load OBS source plugins from a module with --obs (repeatable)
+  --source <plugin>    Load an OBS source plugin with --obs: a module exporting plugins, or a
+                       plugin executable (repeatable)
   --help               Show this help`;
 
 export const BUILD_HELP = `Usage: vignette build <show> [options]
@@ -41,10 +42,12 @@ export const OBS_HELP = `Usage: vignette obs <stream-url> [options]
 Options:
   --obs-url <url>      obs-websocket URL (default: ws://127.0.0.1:4455)
   --password <value>   obs-websocket password
-  --source <module>    Load OBS source plugins exported by a module, e.g.
-                       @strangecyan/vignette-moq/obs (repeatable; resolved from the current directory)
+  --source <plugin>    Load an OBS source plugin: a module exporting plugins, e.g.
+                       @strangecyan/vignette-moq/obs, or a plugin executable (repeatable;
+                       resolved from the current directory)
   --dir <dir>          Keep the files OBS loads here, such as downloaded assets
                        (default: vignette/obs in the user's cache directory)
+  --status-json        Also write each status change to stdout as one JSON line, for tools
   --help               Show this help`;
 
 export const PREVIEW_HELP = `Usage: vignette preview <stream-url> [options]
@@ -98,6 +101,8 @@ export interface ObsCommand {
   /** Plugin module specifiers passed with `--source`, in order. */
   readonly sources: readonly string[];
   readonly dir?: string;
+  /** `--status-json`: status changes as JSON lines on stdout. */
+  readonly statusJson: boolean;
 }
 
 export interface PreviewCommand {
@@ -160,6 +165,7 @@ const SPECS = {
     positional: "<stream-url>",
     valueFlags: new Set(["--obs-url", "--password", "--dir"]),
     repeatableFlags: new Set(["--source"]),
+    switches: new Set(["--status-json"]),
   },
   preview: {
     help: PREVIEW_HELP,
@@ -239,6 +245,7 @@ function obsCommand(parsed: ParsedCommand): ObsCommand {
     password: parsed.values.get("--password"),
     sources: parsed.repeated.get("--source") ?? [],
     dir: parsed.values.get("--dir"),
+    statusJson: parsed.switches.has("--status-json"),
   };
 }
 

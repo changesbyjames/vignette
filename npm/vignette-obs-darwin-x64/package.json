@@ -1,0 +1,23 @@
+{
+  "name": "@strangecyan/vignette-obs-darwin-x64",
+  "version": "3.1.1",
+  "description": "vignette-obs for darwin x64, run by @strangecyan/vignette.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/changesbyjames/vignette.git",
+    "directory": "npm/vignette-obs-darwin-x64"
+  },
+  "os": [
+    "darwin"
+  ],
+  "cpu": [
+    "x64"
+  ],
+  "files": [
+    "bin"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}

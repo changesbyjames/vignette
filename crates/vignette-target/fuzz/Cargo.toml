@@ -1,0 +1,39 @@
+# Fuzz targets for what a target reads from the network: the stream's bytes and messages.
+# `cargo +nightly fuzz run <target>` from crates/vignette-target (needs cargo-fuzz).
+[package]
+name = "vignette-target-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+serde_json = "1"
+vignette-target = { path = "..", default-features = false }
+
+# Its own workspace: fuzzing needs nightly and sanitizer flags the main workspace does not use.
+[workspace]
+
+[[bin]]
+name = "sse_stream"
+path = "fuzz_targets/sse_stream.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "stream_message"
+path = "fuzz_targets/stream_message.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "text_page"
+path = "fuzz_targets/text_page.rs"
+test = false
+doc = false
+bench = false

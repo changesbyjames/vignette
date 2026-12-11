@@ -144,6 +144,26 @@ importers:
         specifier: 8.1.4
         version: 8.1.4(@types/node@26.1.1)
 
+  npm/vignette-moq-obs-darwin-arm64: {}
+
+  npm/vignette-moq-obs-darwin-x64: {}
+
+  npm/vignette-moq-obs-linux-arm64: {}
+
+  npm/vignette-moq-obs-linux-x64: {}
+
+  npm/vignette-moq-obs-win32-x64: {}
+
+  npm/vignette-obs-darwin-arm64: {}
+
+  npm/vignette-obs-darwin-x64: {}
+
+  npm/vignette-obs-linux-arm64: {}
+
+  npm/vignette-obs-linux-x64: {}
+
+  npm/vignette-obs-win32-x64: {}
+
   packages/moq:
     dependencies:
       '@moq/watch':
@@ -174,12 +194,59 @@ importers:
       react-dom:
         specifier: 19.2.7
         version: 19.2.7(react@19.2.7)
+    optionalDependencies:
+      '@strangecyan/vignette-moq-obs-darwin-arm64':
+        specifier: workspace:*
+        version: link:../../npm/vignette-moq-obs-darwin-arm64
+      '@strangecyan/vignette-moq-obs-darwin-x64':
+        specifier: workspace:*
+        version: link:../../npm/vignette-moq-obs-darwin-x64
+      '@strangecyan/vignette-moq-obs-linux-arm64':
+        specifier: workspace:*
+        version: link:../../npm/vignette-moq-obs-linux-arm64
+      '@strangecyan/vignette-moq-obs-linux-x64':
+        specifier: workspace:*
+        version: link:../../npm/vignette-moq-obs-linux-x64
+      '@strangecyan/vignette-moq-obs-win32-x64':
+        specifier: workspace:*
+        version: link:../../npm/vignette-moq-obs-win32-x64
 
-  packages/vignette:
+  packages/obs-conformance:
     dependencies:
+      '@msgpack/msgpack':
+        specifier: 2.8.0
+        version: 2.8.0
+      '@strangecyan/vignette':
+        specifier: workspace:*
+        version: link:../vignette
+      '@strangecyan/vignette-moq':
+        specifier: workspace:*
+        version: link:../moq
       obs-websocket-js:
         specifier: 5.0.8
         version: 5.0.8
+      react:
+        specifier: 19.2.7
+        version: 19.2.7
+      ws:
+        specifier: 8.21.0
+        version: 8.21.0
+      zod:
+        specifier: 4.6.5
+        version: 4.6.5
+    devDependencies:
+      '@types/node':
+        specifier: 26.1.1
+        version: 26.1.1
+      '@types/react':
+        specifier: 19.2.17
+        version: 19.2.17
+      '@types/ws':
+        specifier: 8.18.1
+        version: 8.18.1
+
+  packages/vignette:
+    dependencies:
       react-reconciler:
         specifier: 0.33.0
         version: 0.33.0(react@19.2.7)
@@ -223,6 +290,22 @@ importers:
       vite:
         specifier: 8.1.4
         version: 8.1.4(@types/node@26.1.1)
+    optionalDependencies:
+      '@strangecyan/vignette-obs-darwin-arm64':
+        specifier: workspace:*
+        version: link:../../npm/vignette-obs-darwin-arm64
+      '@strangecyan/vignette-obs-darwin-x64':
+        specifier: workspace:*
+        version: link:../../npm/vignette-obs-darwin-x64
+      '@strangecyan/vignette-obs-linux-arm64':
+        specifier: workspace:*
+        version: link:../../npm/vignette-obs-linux-arm64
+      '@strangecyan/vignette-obs-linux-x64':
+        specifier: workspace:*
+        version: link:../../npm/vignette-obs-linux-x64
+      '@strangecyan/vignette-obs-win32-x64':
+        specifier: workspace:*
+        version: link:../../npm/vignette-obs-win32-x64
 
 packages:
 
@@ -814,6 +897,9 @@ packages:
 
   '@types/react@19.2.17':
     resolution: {integrity: sha512-MXfmqaVPEVgkBT/aY0aGCkRWWtByiYQXo3xdQ8r5RzuFrPiRn8Gar2tQdXSUQ2GKV3bkXckek89V8wQBY2Q/Aw==}
+
+  '@types/ws@8.18.1':
+    resolution: {integrity: sha512-ThVF6DCVhA8kUGy+aazFQ4kXQ7E1Ty7A3ypFOe0IcJV8O/M511G99AW24irKrW56Wt44yG9+ij8FaqoBGkuBXg==}
 
   '@ungap/global-this@0.4.4':
     resolution: {integrity: sha512-mHkm6FvepJECMNthFuIgpAEFmPOk71UyXuIxYfjytvFTnSDBIz7jmViO+LfHI/AjrazWije0PnSP3+/NlwzqtA==}
@@ -1781,6 +1867,10 @@ snapshots:
   '@types/react@19.2.17':
     dependencies:
       csstype: 3.2.3
+
+  '@types/ws@8.18.1':
+    dependencies:
+      '@types/node': 26.1.1
 
   '@ungap/global-this@0.4.4': {}
 

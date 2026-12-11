@@ -1,0 +1,33 @@
+{
+  "name": "@vignette/obs-conformance",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Black-box conformance harness for OBS runtimes: replays recorded streams and compares the OBS state they converge to.",
+  "type": "module",
+  "bin": {
+    "obs-conformance": "./dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "tsc -b --clean && rm -rf dist tsconfig.tsbuildinfo",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "generate": "node dist/cli.js generate",
+    "record": "node dist/cli.js record",
+    "check": "node dist/cli.js check",
+    "check:rust": "node dist/cli.js check --runtime \"../../target/release/vignette-obs {stream} --obs-url {obs} --dir {dir} --status-json {sources}\""
+  },
+  "dependencies": {
+    "@msgpack/msgpack": "2.8.0",
+    "@strangecyan/vignette": "workspace:*",
+    "@strangecyan/vignette-moq": "workspace:*",
+    "obs-websocket-js": "5.0.8",
+    "react": "19.2.7",
+    "ws": "8.21.0",
+    "zod": "4.6.5"
+  },
+  "devDependencies": {
+    "@types/node": "26.1.1",
+    "@types/react": "19.2.17",
+    "@types/ws": "8.18.1"
+  }
+}
