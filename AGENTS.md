@@ -90,10 +90,12 @@ and download CEF): build them with `-p`. Programs drive it over its control prot
 `crates/vignette-native-process` (`NativeProcess`, a light default member, which also holds the
 protocol types and the plugin side of its process plugins, `--source`). Both supervise the runtime
 and replay the show into a new one; the encoding and outputs (streams, recordings) change while it
-runs. `pnpm dist:native` (`scripts/native-dist.mjs`) builds a platform's self-contained archive from
-pinned inputs (`crates/vignette-native/packaging/`); `.github/workflows/native.yml` builds all five.
-Its tests need a GPU; `scripts/native-bench.mjs` measures scaling and `crates/vignette-target/fuzz`
-holds cargo-fuzz targets for the stream (nightly). `packages/moq/relay` is the MoQ relay both `moq`
+runs, and it stacks several shows into one program as layers, a kernel each over one pipeline
+(`NativeRuntime::set_layers`, `nativeStack`), as `obsStack` does in OBS. `pnpm dist:native`
+(`scripts/native-dist.mjs`) builds a platform's self-contained archive from pinned inputs
+(`crates/vignette-native/packaging/`); `.github/workflows/native.yml` builds all five. Its tests
+need a GPU; `scripts/native-bench.mjs` measures scaling and `crates/vignette-target/fuzz` holds
+cargo-fuzz targets for the stream (nightly). `packages/moq/relay` is the MoQ relay both `moq`
 plugins share.
 
 `packages/moq` (`@strangecyan/vignette-moq`) and `examples/*` use only `@strangecyan/vignette`'s

@@ -109,15 +109,22 @@ export function nativeRuntimeBinary(): string {
   return binary;
 }
 
-/** What converges a new run of the runtime: the configuration, the setup, the latest update. */
+/** One layer's stream, as far as a new run needs it: the setup and the latest update. */
+interface LayerReplay {
+  setup?: StreamMessage;
+  update?: StreamMessage;
+}
+
+/** What converges a new run of the runtime: the configuration, the layers, each one's stream. */
 interface Replay {
   configure: string | undefined;
-  setup: StreamMessage | undefined;
-  update: StreamMessage | undefined;
+  /** The layers set, if any were; a runtime starts with the plain one, `""`. */
+  layers: readonly string[] | undefined;
+  readonly streams: Map<string, LayerReplay>;
 }
 
 /** How the runtime runs, from the options with their defaults. */
-interface Settings {
+export interface Settings {
   readonly binary: string;
   readonly args: readonly string[];
   readonly env: Readonly<Record<string, string>> | undefined;
@@ -165,7 +172,8 @@ function restartOf(
   };
 }
 
-function settingsOf(options: NativeTargetOptions): Settings {
+/** How the runtime runs, from the options with their defaults. */
+export function settingsOf(options: NativeTargetOptions): Settings {
   const statsSeconds = options.statsSeconds ?? 5;
   return {
     binary: options.binary ?? nativeRuntimeBinary(),
@@ -190,12 +198,18 @@ export function nativeTarget(options: NativeTargetOptions = {}): NativeTarget {
   return new NativeRuntimeTarget(settingsOf(options), options.program);
 }
 
-class NativeRuntimeTarget implements NativeTarget {
+/**
+ * The native runtime's process, driven over its control protocol: a `Target` for its plain layer,
+ * `""`, and the layers {@link nativeStack} sets.
+ */
+export class NativeRuntimeTarget implements NativeTarget {
   private readonly settings: Settings;
   private readonly listeners = new Set<() => void>();
   /** Errors by message, so a status that repeats a failure keeps the same `Error`. */
   private readonly errors = new Map<string, Error>();
-  private readonly replay: Replay = { configure: undefined, setup: undefined, update: undefined };
+  private readonly replay: Replay = { configure: undefined, layers: undefined, streams: new Map() };
+  /** Every layer's status but the plain layer's, by ID, bottom first. */
+  private layerStatuses: ReadonlyMap<string, TargetStatus> = new Map();
   private readonly watchdog: ReturnType<typeof setInterval> | undefined = undefined;
   private currentStatus: TargetStatus = IDLE;
   private currentOutputs: Readonly<Record<string, OutputState>> = {};
@@ -238,6 +252,11 @@ class NativeRuntimeTarget implements NativeTarget {
     return this.processState;
   }
 
+  /** Layer `id`'s status: the plain layer's for `""`. */
+  layerStatus(id: string): TargetStatus | undefined {
+    return id === "" ? this.currentStatus : this.layerStatuses.get(id);
+  }
+
   follow(stream: AsyncIterable<StreamMessage>): () => void {
     const iterator = stream[Symbol.asyncIterator]();
     let stopped = false;
@@ -260,14 +279,43 @@ class NativeRuntimeTarget implements NativeTarget {
   }
 
   apply(message: StreamMessage): void {
-    if (this.disposing) return;
+    this.applyLayer("", message);
+  }
+
+  /** Sends one message of layer `id`'s stream; one for a layer not set is dropped. */
+  applyLayer(id: string, message: StreamMessage): void {
+    if (this.disposing || !this.hasLayer(id)) return;
+    const replay = this.replay.streams.get(id) ?? {};
     if (message.kind === "setup") {
-      this.replay.setup = message;
-      this.replay.update = undefined;
+      replay.setup = message;
+      replay.update = undefined;
     } else if (message.kind === "update") {
-      this.replay.update = message;
+      replay.update = message;
     }
-    this.write(JSON.stringify({ type: "stream", message }));
+    this.replay.streams.set(id, replay);
+    this.write(streamLine(id, message));
+  }
+
+  /**
+   * Stacks these layers, bottom first, each a show of its own: a new ID starts a layer, a missing
+   * one stops. The runtime starts with one layer, `""`.
+   */
+  setLayers(ids: readonly string[]): void {
+    if (this.disposing) return;
+    const layers = [...new Set(ids)];
+    this.replay.layers = layers;
+    for (const id of this.replay.streams.keys()) {
+      if (!layers.includes(id)) this.replay.streams.delete(id);
+    }
+    this.layerStatuses = new Map(
+      layers.filter((id) => id !== "").map((id) => [id, this.layerStatuses.get(id) ?? IDLE]),
+    );
+    this.write(JSON.stringify({ type: "layers", layers }));
+    this.notify();
+  }
+
+  private hasLayer(id: string): boolean {
+    return this.replay.layers === undefined ? id === "" : this.replay.layers.includes(id);
   }
 
   configure(program: ProgramConfig): void {
@@ -349,7 +397,10 @@ class NativeRuntimeTarget implements NativeTarget {
         this.hello(message);
         break;
       case "status":
-        this.publish({ status: toStatus(message.status, (text) => this.errorOf(text)) });
+        this.receiveStatus(
+          message.layer,
+          toStatus(message.status, (text) => this.errorOf(text)),
+        );
         break;
       case "outputs":
         this.currentOutputs = message.outputs;
@@ -360,6 +411,17 @@ class NativeRuntimeTarget implements NativeTarget {
         this.notify();
         break;
     }
+  }
+
+  /** A layer's status: the plain layer's is the target's own; a layer dropped meanwhile stays dropped. */
+  private receiveStatus(layer: string | undefined, status: TargetStatus): void {
+    if (layer === undefined || layer === "") {
+      this.publish({ status });
+      return;
+    }
+    if (!this.layerStatuses.has(layer)) return;
+    this.layerStatuses = new Map(this.layerStatuses).set(layer, status);
+    this.notify();
   }
 
   private hello(hello: Hello): void {
@@ -384,7 +446,7 @@ class NativeRuntimeTarget implements NativeTarget {
     this.child = child;
     this.publish({ process: { phase: "starting", pid: child.pid, hello: undefined } });
     if (this.processState.restarts > 0) {
-      const phase = this.replay.update === undefined ? "idle" : "synchronising";
+      const phase = this.replay.streams.get("")?.update === undefined ? "idle" : "synchronising";
       this.publish({ status: { ...this.currentStatus, phase } });
     }
     createInterface({ input: child.stdout }).on("line", (line) => {
@@ -408,10 +470,13 @@ class NativeRuntimeTarget implements NativeTarget {
         end(`exited with ${signal ?? `code ${String(code)}`}`);
       });
     });
-    const { configure, setup, update } = this.replay;
+    const { configure, layers, streams } = this.replay;
     if (configure !== undefined) this.write(configure);
-    for (const message of [setup, update]) {
-      if (message !== undefined) this.write(JSON.stringify({ type: "stream", message }));
+    if (layers !== undefined) this.write(JSON.stringify({ type: "layers", layers }));
+    for (const [id, { setup, update }] of streams) {
+      for (const message of [setup, update]) {
+        if (message !== undefined) this.write(streamLine(id, message));
+      }
     }
   }
 
@@ -439,6 +504,13 @@ class NativeRuntimeTarget implements NativeTarget {
     if (Date.now() - this.startedAt >= restart.healthyMs) this.attempt = 0;
     this.attempt += 1;
     const delay = Math.min(restart.initialMs * 2 ** (this.attempt - 1), restart.maximumMs);
+    // What every layer settled no longer holds either.
+    this.layerStatuses = new Map(
+      [...this.layerStatuses].map(([id, status]) => [
+        id,
+        { ...IDLE, phase: "error", revision: { desired: status.revision.desired } },
+      ]),
+    );
     this.publish({
       status: {
         ...IDLE,
@@ -467,4 +539,11 @@ class NativeRuntimeTarget implements NativeTarget {
     console.warn(`vignette-native reported nothing for ${String(stall)} ms: starting it again.`);
     child.kill("SIGKILL");
   }
+}
+
+/** A stream message's line: for the plain layer without `layer`, as protocol 1 had it. */
+function streamLine(layer: string, message: StreamMessage): string {
+  return JSON.stringify(
+    layer === "" ? { type: "stream", message } : { type: "stream", layer, message },
+  );
 }

@@ -1,8 +1,8 @@
 //! The native runtime as a supervised child process: [`NativeProcess::spawn`] starts
 //! `vignette-native - --control`, sends it the program's configuration and the show's stream, and
 //! publishes what it reports. When the runtime exits unasked, or stops reporting, it is started
-//! again after a backoff and given the configuration, the setup and the latest update again, so
-//! its sources come back without the program doing anything.
+//! again after a backoff and given the configuration, the layers, and each layer's setup and latest
+//! update again, so its sources come back without the program doing anything.
 
 use std::path::PathBuf;
 use std::process::Stdio;
@@ -148,13 +148,15 @@ impl Default for ProcessState {
 
 enum Request {
     Configure { config: ProgramConfig, stats_seconds: Option<f64> },
-    Stream(StreamMessage),
+    Stream(StreamMessage, Option<String>),
+    Layers(Vec<String>),
     Dispose(oneshot::Sender<()>),
 }
 
 /// What the process publishes.
 struct Watches {
     status: watch::Sender<TargetStatus>,
+    layers: watch::Sender<IndexMap<String, TargetStatus>>,
     outputs: watch::Sender<IndexMap<String, OutputState>>,
     stats: watch::Sender<Option<StatsReport>>,
     process: watch::Sender<ProcessState>,
@@ -182,6 +184,7 @@ impl NativeProcess {
         let (requests, receiver) = mpsc::unbounded_channel();
         let watches = Arc::new(Watches {
             status: watch::Sender::new(TargetStatus::default()),
+            layers: watch::Sender::new(IndexMap::new()),
             outputs: watch::Sender::new(IndexMap::new()),
             stats: watch::Sender::new(None),
             process: watch::Sender::new(ProcessState::default()),
@@ -196,29 +199,63 @@ impl NativeProcess {
         let _ = self.requests.send(Request::Configure { config, stats_seconds });
     }
 
-    /// Sends one stream message.
+    /// Sends one stream message to the plain layer.
     pub fn apply(&self, message: StreamMessage) {
-        let _ = self.requests.send(Request::Stream(message));
+        let _ = self.requests.send(Request::Stream(message, None));
+    }
+
+    /// Sends one stream message to layer `id`.
+    pub fn apply_layer(&self, id: &str, message: StreamMessage) {
+        let layer = (!id.is_empty()).then(|| id.to_owned());
+        let _ = self.requests.send(Request::Stream(message, layer));
+    }
+
+    /// Stacks these layers into the program, bottom first, each a show with a stream of its own
+    /// ([`apply_layer`](Self::apply_layer)); the runtime starts with one, `""`. A new ID starts a
+    /// layer, a missing one stops.
+    pub fn set_layers(&self, ids: Vec<String>) {
+        let _ = self.requests.send(Request::Layers(ids));
+    }
+
+    /// Every layer's status but the plain layer's ([`status`](Self::status)), by layer ID, bottom
+    /// first.
+    pub fn layer_statuses(&self) -> watch::Receiver<IndexMap<String, TargetStatus>> {
+        self.watches.layers.subscribe()
     }
 
     /// Sends every message of `stream` until it ends or the returned handle is aborted. A
     /// malformed message ends it, with its error as the status's.
-    pub fn follow(&self, mut stream: MessageStream) -> tokio::task::JoinHandle<()> {
+    pub fn follow(&self, stream: MessageStream) -> tokio::task::JoinHandle<()> {
+        self.follow_layer("", stream)
+    }
+
+    /// Sends every message of `stream` to layer `id`, as [`follow`](Self::follow) does to the plain
+    /// layer.
+    pub fn follow_layer(&self, id: &str, mut stream: MessageStream) -> tokio::task::JoinHandle<()> {
         let requests = self.requests.clone();
         let watches = Arc::clone(&self.watches);
+        let layer = (!id.is_empty()).then(|| id.to_owned());
         tokio::spawn(async move {
             while let Some(message) = stream.next().await {
                 match message {
                     Ok(message) => {
-                        if requests.send(Request::Stream(message)).is_err() {
+                        if requests.send(Request::Stream(message, layer.clone())).is_err() {
                             return;
                         }
                     }
                     Err(error) => {
-                        watches.status.send_modify(|status| {
+                        let fail = |status: &mut TargetStatus| {
                             status.phase = Phase::Error;
                             status.error = Some(error.to_string());
-                        });
+                        };
+                        match &layer {
+                            None => watches.status.send_modify(fail),
+                            Some(id) => watches.layers.send_modify(|layers| {
+                                if let Some(status) = layers.get_mut(id) {
+                                    fail(status);
+                                }
+                            }),
+                        }
                         return;
                     }
                 }
@@ -282,30 +319,60 @@ impl NativeProcess {
     }
 }
 
-/// What is replayed to a new process: the configuration, the setup and the latest update.
+/// One layer's stream, as far as a new process needs it: the setup and the latest update.
 #[derive(Default)]
-struct Replay {
-    configure: Option<Inbound>,
+struct LayerReplay {
     setup: Option<StreamMessage>,
     update: Option<StreamMessage>,
 }
 
+/// What is replayed to a new process: the configuration, the layers, and each layer's setup and
+/// latest update.
+#[derive(Default)]
+struct Replay {
+    configure: Option<Inbound>,
+    /// The layers set, if any were; a runtime starts with the plain one.
+    layers: Option<Vec<String>>,
+    streams: IndexMap<String, LayerReplay>,
+}
+
 impl Replay {
-    fn record(&mut self, message: &StreamMessage) {
+    fn record(&mut self, message: &StreamMessage, layer: Option<&str>) {
+        let id = layer.unwrap_or_default();
+        if !self.layers.as_ref().map_or(id.is_empty(), |layers| layers.iter().any(|known| known == id)) {
+            return;
+        }
+        let replay = self.streams.entry(id.to_owned()).or_default();
         match message {
             StreamMessage::SetupMessage(_) => {
-                self.setup = Some(message.clone());
-                self.update = None;
+                replay.setup = Some(message.clone());
+                replay.update = None;
             }
-            StreamMessage::UpdateMessage(_) => self.update = Some(message.clone()),
+            StreamMessage::UpdateMessage(_) => replay.update = Some(message.clone()),
             StreamMessage::EventMessage(_) => {}
         }
     }
 
+    fn set_layers(&mut self, layers: Vec<String>) {
+        self.streams.retain(|id, _| layers.contains(id));
+        self.layers = Some(layers);
+    }
+
+    /// Whether any layer has an update to converge to.
+    fn converging(&self) -> bool {
+        self.streams.values().any(|replay| replay.update.is_some())
+    }
+
     fn lines(&self) -> Vec<String> {
         let mut lines: Vec<String> = self.configure.iter().map(Inbound::to_line).collect();
-        for message in [&self.setup, &self.update].into_iter().flatten() {
-            lines.push(Inbound::Stream { message: message.clone() }.to_line());
+        if let Some(layers) = &self.layers {
+            lines.push(Inbound::Layers { layers: layers.clone() }.to_line());
+        }
+        for (id, replay) in &self.streams {
+            for message in [&replay.setup, &replay.update].into_iter().flatten() {
+                let layer = (!id.is_empty()).then(|| id.clone());
+                lines.push(Inbound::Stream { message: message.clone(), layer }.to_line());
+            }
         }
         lines
     }
@@ -343,7 +410,7 @@ async fn supervise(
         if restarts > 0 {
             // Started again with the replay on its way: converging, until it reports.
             watches.status.send_modify(|status| {
-                status.phase = if replay.update.is_some() { Phase::Synchronising } else { Phase::Idle };
+                status.phase = if replay.converging() { Phase::Synchronising } else { Phase::Idle };
             });
         }
         let started = Instant::now();
@@ -430,7 +497,11 @@ async fn supervise(
                     Some(Request::Configure { config, stats_seconds }) => {
                         replay.configure = Some(Inbound::Configure { config, stats_seconds });
                     }
-                    Some(Request::Stream(message)) => replay.record(&message),
+                    Some(Request::Stream(message, layer)) => replay.record(&message, layer.as_deref()),
+                    Some(Request::Layers(layers)) => {
+                        set_layers(&watches, &layers);
+                        replay.set_layers(layers);
+                    }
                 },
             }
         }
@@ -489,9 +560,14 @@ async fn run(
                         replay.configure = Some(message);
                         line
                     }
-                    Some(Request::Stream(message)) => {
-                        replay.record(&message);
-                        Inbound::Stream { message }.to_line()
+                    Some(Request::Stream(message, layer)) => {
+                        replay.record(&message, layer.as_deref());
+                        Inbound::Stream { message, layer }.to_line()
+                    }
+                    Some(Request::Layers(layers)) => {
+                        set_layers(watches, &layers);
+                        replay.set_layers(layers.clone());
+                        Inbound::Layers { layers }.to_line()
                     }
                 };
                 if write(&mut stdin, &line).await.is_err() {
@@ -563,8 +639,16 @@ fn receive(line: &str, watches: &Watches) {
                 process.hello = Some(hello);
             });
         }
-        Outbound::Status { status } => {
+        Outbound::Status { status, layer: None } => {
             watches.status.send_replace(status);
+        }
+        Outbound::Status { status, layer: Some(id) } => {
+            watches.layers.send_modify(|layers| {
+                // A layer dropped meanwhile stays dropped.
+                if let Some(current) = layers.get_mut(&id) {
+                    *current = status;
+                }
+            });
         }
         Outbound::Outputs { outputs } => {
             watches.outputs.send_replace(outputs);
@@ -573,4 +657,16 @@ fn receive(line: &str, watches: &Watches) {
             watches.stats.send_replace(Some(stats));
         }
     }
+}
+
+/// Keeps a status for each named layer but the plain one, in their order: new ones idle.
+fn set_layers(watches: &Watches, layers: &[String]) {
+    watches.layers.send_modify(|statuses| {
+        let mut next = IndexMap::new();
+        for id in layers.iter().filter(|id| !id.is_empty()) {
+            let status = statuses.shift_remove(id).unwrap_or_default();
+            next.insert(id.clone(), status);
+        }
+        *statuses = next;
+    });
 }
