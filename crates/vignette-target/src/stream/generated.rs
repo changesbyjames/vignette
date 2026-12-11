@@ -496,6 +496,70 @@ pub struct MixLimiter {
     #[serde(rename = "thresholdDb")]
     pub threshold_db: f64,
 }
+///`PendingBoundary`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+pub struct PendingBoundary {
+    pub at: i64,
+    pub content: ::std::vec::Vec<::std::string::String>,
+    pub fallback: ::std::vec::Vec<Item>,
+    pub hold: PendingHold,
+    pub id: ::std::string::String,
+}
+///`PendingHold`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum PendingHold {
+    #[serde(rename = "none")]
+    None,
+    #[serde(rename = "previous")]
+    Previous,
+}
+impl ::std::fmt::Display for PendingHold {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::None => f.write_str("none"),
+            Self::Previous => f.write_str("previous"),
+        }
+    }
+}
+impl ::std::str::FromStr for PendingHold {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "none" => Ok(Self::None),
+            "previous" => Ok(Self::Previous),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for PendingHold {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PendingHold {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 ///`Rect`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct Rect {
@@ -665,6 +729,8 @@ pub struct SnapshotScene {
     pub audio: ::std::vec::Vec<::std::string::String>,
     pub id: ::std::string::String,
     pub items: ::std::vec::Vec<Item>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub pending: ::std::vec::Vec<PendingBoundary>,
 }
 ///`Source`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]

@@ -12,6 +12,8 @@ export const StatusLineSchema = z.object({
   assets: z.object({ done: z.number(), total: z.number(), failed: z.array(z.string()) }).optional(),
   sources: z.record(z.string(), z.enum(["preparing", "live", "error"])),
   sourceErrors: z.record(z.string(), z.string()),
+  /** Whether the runtime has drawn each source a `<Pending>` boundary waits on. */
+  ready: z.record(z.string(), z.boolean()).default({}),
   error: z.string().optional(),
   connection: z
     .object({
@@ -35,6 +37,7 @@ export function toStatus(line: StatusLine, errorOf: (message: string) => Error):
     revision: line.revision,
     assets: line.assets,
     sources: line.sources,
+    ready: line.ready,
     sourceErrors: Object.fromEntries(
       Object.entries(line.sourceErrors).map(([id, message]) => [id, errorOf(message)]),
     ),

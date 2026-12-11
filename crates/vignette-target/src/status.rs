@@ -95,6 +95,10 @@ pub struct TargetStatus {
     /// Handle state per source ID.
     #[serde(default)]
     pub sources: IndexMap<String, SourceStatus>,
+    /// Whether the medium has drawn each source a `<Pending>` boundary waits on, by source ID: later
+    /// than `live`, which only says the handle exists. Only the content of boundaries is listed.
+    #[serde(default)]
+    pub ready: IndexMap<String, bool>,
     /// Why each failed source failed.
     #[serde(default)]
     pub source_errors: IndexMap<String, String>,
@@ -113,6 +117,7 @@ impl Default for TargetStatus {
             revision: Revision::default(),
             assets: None,
             sources: IndexMap::new(),
+            ready: IndexMap::new(),
             source_errors: IndexMap::new(),
             error: None,
             connection: None,

@@ -7,6 +7,8 @@
  */
 import { z } from "zod";
 
+import type { Size } from "../core/geometry.js";
+
 /** A JSON value as obs-websocket carries it. */
 export type ObsJsonValue =
   | string
@@ -165,6 +167,17 @@ export interface FakeObsInput {
   audio?: FakeObsAudio;
   /** In order, first applied first. */
   filters: FakeObsFilter[];
+  /**
+   * The picture size OBS reports for the input, as `sourceWidth` and `sourceHeight` of its scene
+   * items: 0 until it has drawn. An `ffmpeg_source` starts at 0, like an asynchronous video
+   * input that has not decoded a frame; set it with {@link FakeObs.draw}.
+   */
+  size: Size;
+}
+
+/** A new input's picture size: none for a media input, which has decoded nothing yet. */
+function initialSize(inputKind: string): Size {
+  return inputKind === "ffmpeg_source" ? { width: 0, height: 0 } : { width: 1, height: 1 };
 }
 
 /** A new input's audio, as OBS starts it. */
@@ -222,6 +235,12 @@ export class FakeObs {
     const scene: FakeObsScene = { sceneName, sceneUuid: this.uuid("scene"), items: [] };
     this.scenes.push(scene);
     return scene;
+  }
+
+  /** Gives an input a picture size, as OBS does once it decodes a frame; 0 undoes it. */
+  draw(inputName: string, width = 1920, height = 1080): this {
+    this.input({ inputName }).size = { width, height };
+    return this;
   }
 
   /** Requests of one type, in order. */
@@ -341,8 +360,29 @@ export class FakeObs {
           })),
         };
       default:
-        return undefined;
+        return this.readItem(requestType, data);
     }
+  }
+
+  /** Requests that read one scene item; undefined for any other request. */
+  private readItem(requestType: string, data: ObsJsonObject): ObsJsonObject | undefined {
+    if (requestType === "GetSceneItemId") {
+      const sourceName = data.sourceName;
+      const item = this.scene(data).items.find((entry) => entry.sourceName === sourceName);
+      if (item === undefined) throw new ObsRequestError(requestType, 600, "No such item.");
+      return { sceneItemId: item.sceneItemId };
+    }
+    if (requestType !== "GetSceneItemTransform") return undefined;
+    // The transform as set, plus the size OBS reports for the item's source: 0 for a scene.
+    const item = this.item(this.scene(data), data);
+    const size = this.inputs.find((input) => input.inputUuid === item.sourceUuid)?.size;
+    return {
+      sceneItemTransform: {
+        ...item.sceneItemTransform,
+        sourceWidth: size?.width ?? 0,
+        sourceHeight: size?.height ?? 0,
+      },
+    };
   }
 
   /** Requests that read inputs; undefined for any other request. */
@@ -553,6 +593,7 @@ export class FakeObs {
       inputSettings: object(data, "inputSettings"),
       filters: [],
       audio: AUDIO_KINDS.has(inputKind) ? defaultAudio() : undefined,
+      size: initialSize(inputKind),
     };
     this.inputs.push(input);
     const source: FakeSource = { name: inputName, uuid: input.inputUuid };

@@ -35,6 +35,6 @@ pub mod sources;
 
 pub use vignette_target::{assets, status, stream};
 
-pub use plugin::{BoxFuture, ObsHandle, ObsInput, ObsSourcePlugin, PluginContext, PluginError, Updated};
+pub use plugin::{BoxFuture, ObsHandle, ObsInput, ObsSourcePlugin, PluginContext, PluginError, Readiness, Updated};
 pub use runtime::{BuildError, Following, ObsRuntime, ObsRuntimeBuilder, RetryOptions, SettleError};
 pub use status::TargetStatus;

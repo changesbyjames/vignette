@@ -7,7 +7,9 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
+use std::time::Duration;
 
 use indexmap::IndexMap;
 use sha2::{Digest, Sha256};
@@ -20,12 +22,13 @@ use crate::clock::Clock;
 use crate::execute::execute;
 use crate::json::JsonObject;
 use crate::model::ObservedState;
-use crate::naming::{managed_scene_name, managed_source_name};
+use crate::naming::{managed_scene_name, managed_source_name, registry_scene_name};
+use crate::obs::protocol::{GetSceneItemId, GetSceneItemTransform};
 use crate::obs::{NOT_READY, ObsClient, ObsError, ObsEvent, SESSION_INVALIDATED};
 use crate::observe::observe;
 use crate::plan::{PlannerInput, needs_crop_to_bounds, plan};
 use crate::plugin::{
-    BoxFuture, ContextHost, ObsHandle, ObsInput, ObsSourcePlugin, PluginContext, PluginError, Updated,
+    BoxFuture, ContextHost, ObsHandle, ObsInput, ObsSourcePlugin, PluginContext, PluginError, Readiness, Updated,
 };
 use crate::runtime::RetryOptions;
 use crate::status::{Connection, ConnectionPhase};
@@ -68,6 +71,9 @@ struct Host {
     serve: RwLock<Serve>,
     show: RwLock<Option<String>>,
     client: RwLock<Option<ObsClient>>,
+    /// Counts connections, so what was learnt about one OBS is not used with the next.
+    connects: AtomicU64,
+    clock: Arc<dyn Clock>,
     dir: PathBuf,
 }
 
@@ -356,6 +362,7 @@ impl Obs {
                 self.attempt = 0;
                 self.conn_error = None;
                 self.connects += 1;
+                self.host.connects.fetch_add(1, Ordering::Relaxed);
                 self.set_connection(ConnectionPhase::Open);
                 *self.host.client.write().expect("client") = Some(client.clone());
                 let mut events = client.events();
@@ -690,6 +697,8 @@ impl ObsMedium {
             serve: RwLock::new(Serve::default()),
             show: RwLock::new(None),
             client: RwLock::new(None),
+            connects: AtomicU64::new(0),
+            clock: Arc::clone(&config.clock),
             dir: config.dir.clone(),
         });
         let slots = config
@@ -767,7 +776,12 @@ impl Medium for ObsMedium {
         let slot = self.slots.get(source.kind.as_str()).cloned();
         let context = self.context();
         let gate = self.host.gate.subscribe();
-        Box::pin(async move { create(slot, source, context, gate).await.map(|handle| ObsSourceHandle { handle }) })
+        let host = Arc::clone(&self.host);
+        Box::pin(async move {
+            let id = source.id.clone();
+            let handle = create(slot, source, context, gate).await?;
+            Ok(ObsSourceHandle { handle, id, host, drawn: Arc::new(std::sync::Mutex::new(None)) })
+        })
     }
 
     fn present(&self, handle: &ObsSourceHandle) -> ObsInput {
@@ -810,10 +824,17 @@ impl Medium for ObsMedium {
 /// A plugin's handle, as the kernel drives it.
 pub(crate) struct ObsSourceHandle {
     handle: Box<dyn ObsHandle>,
+    id: String,
+    host: Arc<Host>,
+    /// What OBS last said about drawing the input, told at once to the next watcher (OBS can only
+    /// be asked asynchronously), so a source that has drawn does not read as loading meanwhile.
+    /// Forgotten when the input changes.
+    drawn: Arc<std::sync::Mutex<Option<bool>>>,
 }
 
 impl KernelHandle for ObsSourceHandle {
     fn update(&mut self, source: Source) -> BoxFuture<'_, Result<KernelUpdated, String>> {
+        *self.drawn.lock().expect("drawn") = None;
         Box::pin(async move {
             match self.handle.update(source).await {
                 Ok(Updated::Applied) => Ok(KernelUpdated::Applied),
@@ -827,8 +848,87 @@ impl KernelHandle for ObsSourceHandle {
         self.handle.event(event)
     }
 
+    /// The plugin's own signal; else, for a `drawn` input, OBS polled; else ready when live.
+    fn ready(&mut self) -> Option<watch::Receiver<bool>> {
+        if let Some(ready) = self.handle.ready() {
+            return Some(ready);
+        }
+        (self.handle.readiness() == Readiness::Drawn)
+            .then(|| watch_drawn(Arc::clone(&self.host), self.id.clone(), Arc::clone(&self.drawn)))
+    }
+
     fn dispose(self) -> BoxFuture<'static, ()> {
         self.handle.dispose()
+    }
+}
+
+/// How often an input not yet drawn is asked for its size.
+const DRAWN_POLL: Duration = Duration::from_millis(50);
+/// How often a drawn input is asked again, in case it stops drawing.
+const DRAWN_RECHECK: Duration = Duration::from_secs(1);
+
+/// Polls whether OBS has drawn a source's input, until the receiver is dropped: the size of its
+/// item in the show's registry scene, which is 0 until an asynchronous video input decodes its
+/// first frame. OBS sends no event for it (neither `SceneItemTransformChanged` nor
+/// `MediaInputPlaybackStarted` fires), and `GetMediaInputStatus` says playing from the moment the
+/// input is created. The registry item is disabled, which does not stop the input loading. A
+/// request that fails (OBS is disconnected, or the input is not created yet) reads as not drawn,
+/// and is asked again.
+fn watch_drawn(host: Arc<Host>, id: String, drawn: Arc<std::sync::Mutex<Option<bool>>>) -> watch::Receiver<bool> {
+    let known = drawn.lock().expect("drawn").unwrap_or(false);
+    let (sender, receiver) = watch::channel(known);
+    tokio::spawn(async move {
+        // The input's registry item, by the connection it was found on.
+        let mut item = None;
+        loop {
+            let now = is_drawn(&host, &id, &mut item).await;
+            *drawn.lock().expect("drawn") = Some(now);
+            sender.send_if_modified(|current| std::mem::replace(current, now) != now);
+            let delay = if now { DRAWN_RECHECK } else { DRAWN_POLL };
+            tokio::select! {
+                () = sender.closed() => return,
+                () = host.clock.sleep(delay) => {}
+            }
+        }
+    });
+    receiver
+}
+
+/// Whether OBS reports a picture size for the source's input.
+async fn is_drawn(host: &Host, id: &str, item: &mut Option<(u64, f64)>) -> bool {
+    let client = host.client.read().expect("client").clone();
+    let show = host.show.read().expect("show").clone();
+    let (Some(client), Some(show)) = (client, show) else { return false };
+    let connection = host.connects.load(Ordering::Relaxed);
+    let scene_name = registry_scene_name(&show);
+    let scene_item_id = match *item {
+        // A restarted OBS numbers its registry items afresh.
+        Some((found, scene_item_id)) if found == connection => scene_item_id,
+        _ => {
+            let request = GetSceneItemId {
+                scene_name: Some(scene_name.clone()),
+                source_name: managed_source_name(&show, id),
+                ..GetSceneItemId::default()
+            };
+            let Some(scene_item_id) = client.call(&request).await.ok().and_then(|found| found.scene_item_id) else {
+                return false;
+            };
+            *item = Some((connection, scene_item_id));
+            scene_item_id
+        }
+    };
+    let request =
+        GetSceneItemTransform { scene_name: Some(scene_name), scene_item_id, ..GetSceneItemTransform::default() };
+    match client.call(&request).await {
+        Ok(response) => response.scene_item_transform.is_some_and(|transform| {
+            let size = |key: &str| transform.get(key).and_then(serde_json::Value::as_f64).unwrap_or(0.0);
+            size("sourceWidth") > 0.0 && size("sourceHeight") > 0.0
+        }),
+        Err(_) => {
+            // The item may be gone with a re-created input; look it up again.
+            *item = None;
+            false
+        }
     }
 }
 

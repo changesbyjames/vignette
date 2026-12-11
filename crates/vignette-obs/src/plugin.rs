@@ -6,7 +6,9 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::json::JsonObject;
@@ -25,6 +27,25 @@ pub struct ObsInput {
     /// The input plays sound, so the runtime converges the source's audio channel on it. A source
     /// without a channel has its input muted.
     pub audio: bool,
+}
+
+/// When a source counts as ready inside a `<Pending>` boundary.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Readiness {
+    /// As soon as its input exists.
+    Live,
+    /// Once OBS reports a picture size for its input, which an asynchronous video input has only
+    /// after decoding its first frame.
+    Drawn,
+}
+
+impl Readiness {
+    /// The default for an input: an `ffmpeg_source` draws its first frame some time after it is
+    /// created, so it is ready once drawn; every other input kind as soon as it exists.
+    pub fn of(input: &ObsInput) -> Self {
+        if input.kind == "ffmpeg_source" { Self::Drawn } else { Self::Live }
+    }
 }
 
 /// Why a plugin failed; the source shows as `error` with this message.
@@ -74,6 +95,19 @@ pub trait ObsHandle: Send + Sync {
     /// A show event addressed to this source, or to no source in particular.
     fn event(&mut self, _event: ShowEvent) -> BoxFuture<'_, ()> {
         Box::pin(async {})
+    }
+
+    /// When the source is ready inside a `<Pending>`. The default goes by its input kind
+    /// ([`Readiness::of`]). Read each time a boundary starts waiting on the source.
+    fn readiness(&self) -> Readiness {
+        Readiness::of(&self.input())
+    }
+
+    /// The plugin's own readiness signal, instead of [`readiness`](Self::readiness): its current
+    /// value, then each change. Asked when a boundary starts waiting on the source; the receiver is
+    /// dropped when it stops. `None`, the default, uses `readiness`.
+    fn ready(&mut self) -> Option<watch::Receiver<bool>> {
+        None
     }
 
     /// The source is gone, or the runtime is shutting down.

@@ -119,6 +119,20 @@ fn snapshot(snapshot: &Snapshot) -> Result<(), String> {
         for id in &scene.audio {
             stable("scene audio source id", id)?;
         }
+        for boundary in &scene.pending {
+            stable("pending id", &boundary.id)?;
+            for id in &boundary.content {
+                stable("pending content item id", id)?;
+            }
+            for item in &boundary.fallback {
+                stable("pending fallback item id", &item.id)?;
+                stable("pending fallback item sourceId", &item.source_id)?;
+            }
+        }
+        unique(
+            &format!("in scene \"{}\", pending id", scene.id),
+            scene.pending.iter().map(|boundary| boundary.id.as_str()),
+        )?;
     }
     unique("scene id", snapshot.scenes.iter().map(|scene| scene.id.as_str()))
 }

@@ -11,8 +11,15 @@
 //!   soon as it arrives; an event for a source the update declares waits behind its create.
 //! - **Rendering** is one at a time, newest revision wins. A render waits for updates to live
 //!   sources, not for creates: it shows the sources live at that time, and renders again as creates
-//!   finish. A revision is settled once the medium shows it.
+//!   finish. A revision is settled once the medium shows it. A source that leaves is disposed after
+//!   the render without it, so what it feeds outlives the picture it was drawing.
+//! - **`<Pending>` boundaries** are resolved before a snapshot is dispatched
+//!   ([`pending::present_pending`]): the sources see the snapshot as presented, so held content
+//!   keeps its handles, and the medium never sees a boundary. The readiness of each boundary's
+//!   content is watched through its handles ([`KernelHandle::ready`]), and the snapshot is
+//!   presented again whenever a boundary shows something else.
 
+pub mod pending;
 mod source;
 
 use std::collections::{HashMap, HashSet};
@@ -28,7 +35,8 @@ use crate::assets::{AssetFetcher, AssetStore};
 use crate::status::{AssetProgress, Connection, Phase, Revision, SourceStatus, TargetStatus};
 use crate::stream::{AudioMonitor, MessageStream, SetupMessage, ShowEvent, Snapshot, Source, StreamMessage};
 
-use source::{SourceCommand, SourceTask};
+use pending::{PendingState, SourceReadiness, present_pending};
+use source::{SourceCommand, SourceReport, SourceTask};
 
 /// What a handle did with new props.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,6 +56,13 @@ pub trait KernelHandle: Send + 'static {
     /// Whether the active scene shows the source: places it in a visible item, or lists it as
     /// audible. Told after creation and on every change.
     fn shown(&mut self, _shown: bool) {}
+    /// Whether the medium has drawn the source (its first frame), which is later than the handle
+    /// existing: its current value, then each change. Asked only while a `<Pending>` boundary waits
+    /// on the source; the receiver is dropped when it stops waiting. `None`, the default, is ready
+    /// as soon as the handle is live.
+    fn ready(&mut self) -> Option<watch::Receiver<bool>> {
+        None
+    }
     /// Releases the handle.
     fn dispose(self) -> BoxFuture<'static, ()>;
 }
@@ -129,16 +144,25 @@ enum Command<P> {
         stage: u64,
         error: Option<String>,
     },
-    /// A source task finished handling the source it was sent for `revision`.
+    /// A source task finished handling the source it was sent for `revision`; `fresh` when it made
+    /// a new handle.
     Reported {
         id: String,
         task: u64,
         revision: i64,
         outcome: Result<P, String>,
+        fresh: bool,
     },
     /// A removed source's task disposed its handle.
     Disposed {
         task: u64,
+    },
+    /// A source's readiness watcher reported.
+    Ready {
+        id: String,
+        task: u64,
+        generation: u64,
+        ready: bool,
     },
     Rendered {
         token: u64,
@@ -249,6 +273,33 @@ struct Entry<P> {
     shown: Option<bool>,
 }
 
+/// A readiness watcher the kernel started: on which task, under which generation, and what it last
+/// reported (`None` until its first report).
+struct Watcher {
+    task: u64,
+    generation: u64,
+    ready: Option<bool>,
+}
+
+/// A removed source's task, told to dispose its handle once a render no longer shows it.
+struct Retired {
+    task: u64,
+    mailbox: mpsc::UnboundedSender<SourceCommand>,
+}
+
+/// The render in flight: it ends once the medium shows the snapshot and the sources that left
+/// before it are disposed, as the TypeScript kernel's `apply` does.
+struct Render {
+    token: u64,
+    revision: i64,
+    /// Sources to dispose once the medium no longer shows them.
+    retired: Vec<Retired>,
+    /// The medium's result, once it has rendered.
+    outcome: Option<Result<(), String>>,
+    /// Tasks of retired sources still disposing.
+    disposing: HashSet<u64>,
+}
+
 struct State<M: Medium> {
     medium: Arc<M>,
     options: KernelOptions,
@@ -260,18 +311,33 @@ struct State<M: Medium> {
     setup: Option<SetupMessage>,
     asset_stage: Option<(u64, CancellationToken)>,
     assets: Option<AssetProgress>,
-    /// The newest snapshot not dispatched yet (waiting for assets), and events behind it.
+    /// The latest snapshot of the stream the target can render, as the composer sent it. A later
+    /// one using a kind with no plugin is refused on arrival and never replaces it.
+    raw: Option<Arc<Snapshot>>,
+    /// `raw` is to be presented again (`Some(force)`): `force` dispatches the result even when no
+    /// boundary shows anything else.
+    present_wanted: Option<bool>,
+    /// What each `<Pending>` boundary of `raw` shows, the signature of that presentation, and the
+    /// sources whose readiness decides it.
+    boundaries: PendingState,
+    signature: String,
+    watched: HashSet<String>,
+    /// The readiness watchers running, by source ID.
+    watching: HashMap<String, Watcher>,
+    /// A presentation was held back until new watchers report, and must be dispatched once they
+    /// have, even if no boundary then shows anything else.
+    owed: bool,
+    /// The newest presented snapshot not dispatched yet (waiting for assets), and events behind it.
     pending: Option<Arc<Snapshot>>,
     held_events: Vec<ShowEvent>,
-    /// The snapshot the sources were last sent.
+    /// The snapshot the sources were last sent: `raw` with its boundaries resolved.
     snapshot: Option<Arc<Snapshot>>,
     sources: IndexMap<String, Entry<M::Presentation>>,
     tasks: Vec<tokio::task::JoinHandle<()>>,
-    /// Removed sources still disposing: a render waits for them, so a plugin's disposal reaches
-    /// the medium while what it rendered is still there.
-    disposing: HashSet<u64>,
+    /// Removed sources whose handles are disposed after the next render, which no longer shows them.
+    retired: Vec<Retired>,
     /// The render in flight, and whether the current snapshot needs another.
-    rendering: Option<(u64, i64)>,
+    rendering: Option<Render>,
     render_wanted: bool,
     desired: Option<i64>,
     settled: Option<i64>,
@@ -299,12 +365,19 @@ impl<M: Medium> State<M> {
             setup: None,
             asset_stage: None,
             assets: None,
+            raw: None,
+            present_wanted: None,
+            boundaries: PendingState::new(),
+            signature: String::new(),
+            watched: HashSet::new(),
+            watching: HashMap::new(),
+            owed: false,
             pending: None,
             held_events: Vec::new(),
             snapshot: None,
             sources: IndexMap::new(),
             tasks: Vec::new(),
-            disposing: HashSet::new(),
+            retired: Vec::new(),
             rendering: None,
             render_wanted: false,
             desired: None,
@@ -348,13 +421,9 @@ impl<M: Medium> State<M> {
                 }
             }
             Command::Message(StreamMessage::SetupMessage(setup)) => self.on_setup(setup),
-            Command::Message(StreamMessage::UpdateMessage(update)) => {
-                // Dispatched at once when ready (`step`); events after it are routed after it.
-                self.desired = Some(update.snapshot.revision);
-                self.pending = Some(Arc::new(update.snapshot));
-            }
+            Command::Message(StreamMessage::UpdateMessage(update)) => self.on_update(update.snapshot),
             Command::Message(StreamMessage::EventMessage(event)) => {
-                if self.pending.is_some() {
+                if self.waiting() {
                     self.held_events.push(event.event);
                 } else {
                     self.route(event.event);
@@ -386,11 +455,25 @@ impl<M: Medium> State<M> {
                     }
                 }
             }
-            Command::Reported { id, task, revision, outcome } => self.reported(&id, task, revision, outcome),
-            Command::Disposed { task } => {
-                self.disposing.remove(&task);
+            Command::Reported { id, task, revision, outcome, fresh } => {
+                self.reported(&id, task, revision, outcome, fresh);
+            }
+            Command::Ready { id, task, generation, ready } => {
+                if let Some(watcher) = self.watching.get_mut(&id)
+                    && watcher.task == task
+                    && watcher.generation == generation
+                {
+                    watcher.ready = Some(ready);
+                    self.want_present(false);
+                }
             }
             Command::Rendered { token, revision, result } => self.rendered(token, revision, result),
+            Command::Disposed { task } => {
+                if let Some(render) = self.rendering.as_mut() {
+                    render.disposing.remove(&task);
+                }
+                self.finish_render();
+            }
             Command::Connection(connection) => self.connection = connection,
             Command::Dispose(_) => {}
         }
@@ -400,9 +483,12 @@ impl<M: Medium> State<M> {
         self.stage == Stage::DownloadingAssets && self.asset_stage.as_ref().is_some_and(|(token, _)| *token == stage)
     }
 
-    /// Dispatches a waiting snapshot once assets are staged, then renders when nothing is in the
-    /// way.
+    /// Presents `raw` again when asked, dispatches a waiting snapshot once assets are staged, then
+    /// renders when nothing is in the way.
     fn step(&mut self) {
+        if let Some(force) = self.present_wanted.take() {
+            self.present(force);
+        }
         if self.stage != Stage::Ready {
             return;
         }
@@ -413,12 +499,103 @@ impl<M: Medium> State<M> {
         self.maybe_render();
     }
 
+    /// Whether a snapshot is still to be dispatched, so an event must wait behind it.
+    fn waiting(&self) -> bool {
+        self.pending.is_some() || self.owed || self.present_wanted == Some(true)
+    }
+
     fn release_events(&mut self) {
-        if self.pending.is_some() {
+        if self.waiting() {
             return;
         }
         for event in std::mem::take(&mut self.held_events) {
             self.route(event);
+        }
+    }
+
+    // ---- Snapshots and `<Pending>` --------------------------------------------------------------
+
+    /// A revision using a kind the target cannot render fails on arrival, before anything is
+    /// touched: `raw` stays the last renderable revision, so the medium keeps showing it and a
+    /// handle that arrives later is still drawn into it. A target that has failed keeps its failure.
+    fn on_update(&mut self, snapshot: Snapshot) {
+        self.desired = Some(snapshot.revision);
+        if self.stage != Stage::Error
+            && let Some(error) = self.unrenderable(&snapshot).or_else(|| self.medium.admit(&snapshot).err())
+        {
+            self.error = Some(error);
+            self.failed = Some(snapshot.revision);
+            return;
+        }
+        self.raw = Some(Arc::new(snapshot));
+        self.want_present(true);
+    }
+
+    fn want_present(&mut self, force: bool) {
+        self.present_wanted = Some(self.present_wanted.unwrap_or(false) || force);
+    }
+
+    /// Resolves the boundaries of `raw`, watches the readiness they wait on, and queues the result
+    /// for dispatch when a boundary shows something else (or `force`).
+    fn present(&mut self, force: bool) {
+        let Some(raw) = self.raw.clone() else { return };
+        let result = present_pending(&self.boundaries, &raw, |id| self.readiness(id));
+        self.watch(&result.watched);
+        let changed = force || self.owed || result.signature != self.signature;
+        if self.watching.values().any(|watcher| watcher.ready.is_none()) {
+            // A new watcher has not reported yet, and its source may well have drawn already:
+            // presenting it as loading would flash the fallback. Its first report is on its way,
+            // and presents again.
+            self.owed = changed;
+            if changed {
+                self.pending = None;
+            }
+            return;
+        }
+        self.boundaries = result.state;
+        self.signature = result.signature;
+        self.watched = result.watched;
+        self.owed = false;
+        if changed {
+            self.pending = Some(result.snapshot.map_or(raw, Arc::new));
+        }
+    }
+
+    /// Starts and stops readiness watchers for a new set of watched sources. Only a live source is
+    /// watched (any other is loading or failed); a source whose task changed gets a new watcher.
+    fn watch(&mut self, watched: &HashSet<String>) {
+        let mut watching = HashMap::new();
+        for id in watched {
+            let Some(entry) = self.sources.get(id).filter(|entry| entry.status == SourceStatus::Live) else { continue };
+            match self.watching.remove(id) {
+                Some(watcher) if watcher.task == entry.task => {
+                    watching.insert(id.clone(), watcher);
+                }
+                _ => {
+                    self.next_token += 1;
+                    let generation = self.next_token;
+                    let _ = entry.mailbox.send(SourceCommand::Watch(Some(generation)));
+                    watching.insert(id.clone(), Watcher { task: entry.task, generation, ready: None });
+                }
+            }
+        }
+        for (id, watcher) in std::mem::replace(&mut self.watching, watching) {
+            if let Some(entry) = self.sources.get(&id).filter(|entry| entry.task == watcher.task) {
+                let _ = entry.mailbox.send(SourceCommand::Watch(None));
+            }
+        }
+    }
+
+    /// Whether the medium has drawn a source: a live handle is ready once its watcher says so.
+    fn readiness(&self, id: &str) -> SourceReadiness {
+        let Some(entry) = self.sources.get(id) else { return SourceReadiness::Loading };
+        match entry.status {
+            SourceStatus::Preparing => SourceReadiness::Loading,
+            SourceStatus::Error => SourceReadiness::Failed,
+            SourceStatus::Live => match self.watching.get(id) {
+                Some(watcher) if watcher.task == entry.task && watcher.ready == Some(true) => SourceReadiness::Ready,
+                _ => SourceReadiness::Loading,
+            },
         }
     }
 
@@ -469,6 +646,20 @@ impl<M: Medium> State<M> {
         for id in gone {
             self.remove(&id);
         }
+        // A new show's sources start from nothing: the old ones go at once.
+        for retired in std::mem::take(&mut self.retired) {
+            let _ = retired.mailbox.send(SourceCommand::Dispose);
+        }
+        if let Some(render) = self.rendering.take() {
+            Self::dispose_retired(render.retired);
+        }
+        self.raw = None;
+        self.present_wanted = None;
+        self.boundaries = PendingState::new();
+        self.signature.clear();
+        self.watched.clear();
+        self.watching.clear();
+        self.owed = false;
         self.snapshot = None;
         self.pending = None;
         self.held_events.clear();
@@ -554,11 +745,6 @@ impl<M: Medium> State<M> {
     /// Sends every source the snapshot declares what it should be, starts the new ones, removes
     /// the gone ones, and tells each whether it is shown.
     fn dispatch(&mut self, snapshot: Arc<Snapshot>) {
-        if let Some(error) = self.unrenderable(&snapshot).or_else(|| self.medium.admit(&snapshot).err()) {
-            self.error = Some(error);
-            self.failed = Some(snapshot.revision);
-            return;
-        }
         let revision = snapshot.revision;
         let wanted: HashMap<&str, &Source> =
             snapshot.sources.iter().map(|source| (source.id.as_str(), source)).collect();
@@ -612,12 +798,18 @@ impl<M: Medium> State<M> {
         let id = source.id.clone();
         let cancel = self.cancel.child_token();
         self.tasks.retain(|handle| !handle.is_finished());
-        let disposed = self.commands.clone();
         let task_cancel = cancel.clone();
+        let disposed = self.commands.clone();
         self.tasks.push(tokio::spawn(async move {
             SourceTask::new(medium, id.clone(), receiver, task_cancel)
-                .run(move |revision, outcome| {
-                    let _ = commands.send(Command::Reported { id: id.clone(), task, revision, outcome });
+                .run(move |report| {
+                    let id = id.clone();
+                    let _ = commands.send(match report {
+                        SourceReport::Outcome { revision, outcome, fresh } => {
+                            Command::Reported { id, task, revision, outcome, fresh }
+                        }
+                        SourceReport::Ready { generation, ready } => Command::Ready { id, task, generation, ready },
+                    });
                 })
                 .await;
             let _ = disposed.send(Command::Disposed { task });
@@ -639,19 +831,31 @@ impl<M: Medium> State<M> {
         );
     }
 
-    /// Disposes a source's handle (in its task) and forgets it.
+    /// Forgets a source: a create in flight is abandoned at once, and a handle is disposed (in its
+    /// task) after the next render, which no longer shows it.
     fn remove(&mut self, id: &str) {
         if let Some(entry) = self.sources.shift_remove(id) {
-            let _ = entry.mailbox.send(SourceCommand::Dispose);
             entry.cancel.cancel();
-            self.disposing.insert(entry.task);
+            self.watching.remove(id);
             self.medium.forget(id);
+            self.retired.push(Retired { task: entry.task, mailbox: entry.mailbox });
             self.render_wanted = true;
         }
     }
 
-    fn reported(&mut self, id: &str, task: u64, revision: i64, outcome: Result<M::Presentation, String>) {
+    /// Tells retired sources' tasks to dispose their handles.
+    fn dispose_retired(retired: Vec<Retired>) {
+        for retired in retired {
+            let _ = retired.mailbox.send(SourceCommand::Dispose);
+        }
+    }
+
+    fn reported(&mut self, id: &str, task: u64, revision: i64, outcome: Result<M::Presentation, String>, fresh: bool) {
         let Some(entry) = self.sources.get_mut(id).filter(|entry| entry.task == task) else { return };
+        // A new handle's readiness starts over; its watcher reports it next.
+        if fresh && let Some(watcher) = self.watching.get_mut(id) {
+            watcher.ready = None;
+        }
         if entry.awaiting.is_some_and(|awaiting| revision >= awaiting) {
             entry.awaiting = None;
         }
@@ -675,8 +879,10 @@ impl<M: Medium> State<M> {
                 entry.presentation = None;
             }
         }
-        // A handle that came, went or changed changes what a render shows.
+        // A handle that came, went or changed changes what a render shows, and what a boundary
+        // waits on.
         self.render_wanted = true;
+        self.want_present(false);
     }
 
     fn route(&mut self, event: ShowEvent) {
@@ -694,9 +900,13 @@ impl<M: Medium> State<M> {
         if !self.render_wanted || self.rendering.is_some() {
             return;
         }
-        let Some(snapshot) = self.snapshot.clone() else { return };
-        // Disposals and updates to live sources first; creates do not hold a render up.
-        if !self.disposing.is_empty() || self.sources.values().any(|entry| entry.awaiting.is_some()) {
+        let Some(snapshot) = self.snapshot.clone() else {
+            // Nothing to render: sources that left go at once.
+            Self::dispose_retired(std::mem::take(&mut self.retired));
+            return;
+        };
+        // Updates to live sources first; creates do not hold a render up.
+        if self.sources.values().any(|entry| entry.awaiting.is_some()) {
             return;
         }
         self.render_wanted = false;
@@ -708,7 +918,13 @@ impl<M: Medium> State<M> {
             .collect();
         let token = self.token();
         let revision = snapshot.revision;
-        self.rendering = Some((token, revision));
+        self.rendering = Some(Render {
+            token,
+            revision,
+            retired: std::mem::take(&mut self.retired),
+            outcome: None,
+            disposing: HashSet::new(),
+        });
         let render = self.medium.render(snapshot, live);
         let commands = self.commands.clone();
         let cancel = self.cancel.child_token();
@@ -721,11 +937,28 @@ impl<M: Medium> State<M> {
         });
     }
 
+    /// The medium rendered: the sources that left before the render are disposed now that it no
+    /// longer shows them, and the render ends once they are.
     fn rendered(&mut self, token: u64, revision: i64, result: Result<(), String>) {
-        if self.rendering.map(|(current, _)| current) != Some(token) {
+        let Some(render) =
+            self.rendering.as_mut().filter(|render| render.token == token && render.revision == revision)
+        else {
+            return;
+        };
+        render.outcome = Some(result);
+        for retired in std::mem::take(&mut render.retired) {
+            render.disposing.insert(retired.task);
+            let _ = retired.mailbox.send(SourceCommand::Dispose);
+        }
+        self.finish_render();
+    }
+
+    /// Settles or fails the render's revision once it rendered and its disposals finished.
+    fn finish_render(&mut self) {
+        if !self.rendering.as_ref().is_some_and(|render| render.outcome.is_some() && render.disposing.is_empty()) {
             return;
         }
-        self.rendering = None;
+        let Some(Render { revision, outcome: Some(result), .. }) = self.rendering.take() else { return };
         match result {
             Ok(()) => {
                 self.settled = Some(self.settled.map_or(revision, |settled| settled.max(revision)));
@@ -753,6 +986,13 @@ impl<M: Medium> State<M> {
                 source_errors.insert(id.clone(), error.clone());
             }
         }
+        let ready = self
+            .watched
+            .iter()
+            .map(|id| (id.clone(), self.readiness(id) == SourceReadiness::Ready))
+            .collect::<std::collections::BTreeMap<_, _>>()
+            .into_iter()
+            .collect();
         // As the TypeScript kernel and the OBS engine report it.
         let busy = self.rendering.is_some() || (self.render_wanted && self.snapshot.is_some());
         let phase = match self.stage {
@@ -770,6 +1010,7 @@ impl<M: Medium> State<M> {
             revision: Revision { desired: self.desired, settled: self.settled },
             assets: self.assets.clone(),
             sources,
+            ready,
             source_errors,
             error: self.error.clone(),
             connection: self.connection.clone(),
@@ -792,6 +1033,10 @@ impl<M: Medium> State<M> {
         let ids: Vec<String> = self.sources.keys().cloned().collect();
         for id in ids {
             self.remove(&id);
+        }
+        Self::dispose_retired(std::mem::take(&mut self.retired));
+        if let Some(render) = self.rendering.take() {
+            Self::dispose_retired(render.retired);
         }
         // Every source task disposes its handle and ends.
         futures_util::future::join_all(std::mem::take(&mut self.tasks)).await;

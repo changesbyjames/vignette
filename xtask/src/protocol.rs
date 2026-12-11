@@ -24,6 +24,8 @@ const USED: &[&str] = &[
     "GetInputAudioTracks",
     "GetSourceFilterList",
     "GetSceneItemList",
+    "GetSceneItemId",
+    "GetSceneItemTransform",
     "CreateScene",
     "RemoveScene",
     "CreateInput",

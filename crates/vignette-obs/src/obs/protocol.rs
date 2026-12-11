@@ -371,6 +371,70 @@ impl Request for GetSceneItemList {
     type Response = GetSceneItemListResponse;
 }
 
+/// Searches a scene for a source, and returns its id.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GetSceneItemId {
+    /// UUID of the canvas the scene or group is in, if using the sceneName field
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub canvas_uuid: Option<String>,
+    /// Name of the scene or group to search in
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scene_name: Option<String>,
+    /// UUID of the scene or group to search in
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scene_uuid: Option<String>,
+    /// Name of the source to find
+    pub source_name: String,
+    /// Number of matches to skip during search. >= 0 means first forward. -1 means last (top) item
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "crate::json::serialize_optional_number")]
+    pub search_offset: Option<f64>,
+}
+
+/// The response to [`GetSceneItemId`].
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GetSceneItemIdResponse {
+    /// Numeric ID of the scene item
+    pub scene_item_id: Option<f64>,
+}
+
+impl Request for GetSceneItemId {
+    const TYPE: &'static str = "GetSceneItemId";
+    type Response = GetSceneItemIdResponse;
+}
+
+/// Gets the transform and crop info of a scene item.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GetSceneItemTransform {
+    /// UUID of the canvas the scene is in, if using the sceneName field
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub canvas_uuid: Option<String>,
+    /// Name of the scene the item is in
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scene_name: Option<String>,
+    /// UUID of the scene the item is in
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scene_uuid: Option<String>,
+    /// Numeric ID of the scene item
+    #[serde(serialize_with = "crate::json::serialize_number")]
+    pub scene_item_id: f64,
+}
+
+/// The response to [`GetSceneItemTransform`].
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GetSceneItemTransformResponse {
+    /// Object containing scene item transform info
+    pub scene_item_transform: Option<JsonObject>,
+}
+
+impl Request for GetSceneItemTransform {
+    const TYPE: &'static str = "GetSceneItemTransform";
+    type Response = GetSceneItemTransformResponse;
+}
+
 /// Creates a new scene in OBS.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]

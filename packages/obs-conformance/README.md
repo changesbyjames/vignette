@@ -29,7 +29,9 @@ takes the same flags: `pnpm test:obs-conformance:rust` at the root runs the case
 directly.
 
 The recordings were made with the TypeScript runtime, which has since been removed; the Rust runtime
-replaced it without changing any of them. New cases are recorded from the Rust runtime.
+replaced it without changing any of them. New cases are recorded from the Rust runtime, and so was
+`plugin` again when the kernel took `<Pending>` from the TypeScript one: a source that leaves is
+disposed after the render without it, so a probe's `dispose` request about its removed input fails.
 
 ## Commands
 

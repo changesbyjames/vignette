@@ -74,7 +74,13 @@ export function obsTarget(options: ObsTargetOptions = {}): Target {
   const listeners = new Set<() => void>();
   /** Errors by message, so a status that repeats a failure keeps the same `Error`. */
   const errors = new Map<string, Error>();
-  let status: TargetStatus = { phase: "idle", revision: {}, sources: {}, sourceErrors: {} };
+  let status: TargetStatus = {
+    phase: "idle",
+    revision: {},
+    sources: {},
+    ready: {},
+    sourceErrors: {},
+  };
   let ending: Ending = "running";
 
   const errorOf = (message: string): Error => {

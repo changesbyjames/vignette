@@ -554,6 +554,13 @@
           "items": {
             "type": "string"
           }
+        },
+        "pending": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PendingBoundary"
+          }
         }
       },
       "required": [
@@ -709,6 +716,51 @@
         "cover",
         "contain",
         "stretch"
+      ]
+    },
+    "PendingBoundary": {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "content": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "fallback": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Item"
+          }
+        },
+        "hold": {
+          "$ref": "#/$defs/PendingHold"
+        }
+      },
+      "required": [
+        "id",
+        "content",
+        "at",
+        "fallback",
+        "hold"
+      ]
+    },
+    "PendingHold": {
+      "type": "string",
+      "enum": [
+        "none",
+        "previous"
       ]
     },
     "Mix": {

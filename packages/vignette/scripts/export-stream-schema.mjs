@@ -27,6 +27,8 @@ const NAMED = [
   "Canvas",
   "Snapshot",
   "SnapshotScene",
+  "PendingBoundary",
+  "PendingHold",
   "Source",
   "Item",
   "ContentPlacement",

@@ -3,7 +3,7 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
 use super::{KernelHandle, Medium, Updated, same_source};
@@ -18,8 +18,20 @@ pub(super) enum SourceCommand {
     },
     Event(ShowEvent),
     Shown(bool),
+    /// Report the handle's readiness as watcher `Some(generation)`, now and whenever it changes,
+    /// also for a handle that replaces it; or stop (`None`).
+    Watch(Option<u64>),
     /// Dispose the handle and end.
     Dispose,
+}
+
+/// What a source's task tells the kernel.
+pub(super) enum SourceReport<P> {
+    /// The outcome of the source wanted for `revision`. `fresh` is true when it is a new handle
+    /// (created, or re-created), whose readiness starts over.
+    Outcome { revision: i64, outcome: Result<P, String>, fresh: bool },
+    /// Whether the medium has drawn the source, as watcher `generation` saw it.
+    Ready { generation: u64, ready: bool },
 }
 
 pub(super) struct SourceTask<M: Medium> {
@@ -34,6 +46,11 @@ pub(super) struct SourceTask<M: Medium> {
     /// Whether the source is shown, and what the handle was last told.
     shown: Option<bool>,
     told: Option<bool>,
+    /// The readiness watcher the kernel asked for, and the handle's signal it follows.
+    watching: Option<u64>,
+    readiness: Option<watch::Receiver<bool>>,
+    /// Whether the last `want` made a new handle.
+    fresh: bool,
 }
 
 impl<M: Medium> SourceTask<M> {
@@ -43,18 +60,50 @@ impl<M: Medium> SourceTask<M> {
         mailbox: mpsc::UnboundedReceiver<SourceCommand>,
         cancel: CancellationToken,
     ) -> Self {
-        Self { medium, id, mailbox, cancel, handle: None, current: None, shown: None, told: None }
+        Self {
+            medium,
+            id,
+            mailbox,
+            cancel,
+            handle: None,
+            current: None,
+            shown: None,
+            told: None,
+            watching: None,
+            readiness: None,
+            fresh: false,
+        }
     }
 
     /// Works through the mailbox until told to dispose (or the kernel is gone), reporting each
     /// wanted source's outcome with its revision.
-    pub(super) async fn run(mut self, report: impl Fn(i64, Result<M::Presentation, String>) + Send + 'static) {
+    pub(super) async fn run(mut self, report: impl Fn(SourceReport<M::Presentation>) + Send + 'static) {
         let mut queue = VecDeque::new();
         loop {
             if queue.is_empty() {
-                match self.mailbox.recv().await {
-                    Some(command) => queue.push_back(command),
-                    None => break,
+                // The mailbox, or a change of readiness while it is watched.
+                let next = match self.readiness.as_mut() {
+                    Some(readiness) => tokio::select! {
+                        command = self.mailbox.recv() => Some(command),
+                        changed = readiness.changed() => {
+                            if changed.is_ok() {
+                                let ready = *readiness.borrow_and_update();
+                                if let Some(generation) = self.watching {
+                                    report(SourceReport::Ready { generation, ready });
+                                }
+                            } else {
+                                // The signal ended: its last report stands.
+                                self.readiness = None;
+                            }
+                            None
+                        }
+                    },
+                    None => Some(self.mailbox.recv().await),
+                };
+                match next {
+                    Some(Some(command)) => queue.push_back(command),
+                    Some(None) => break,
+                    None => continue,
                 }
             }
             while let Ok(command) = self.mailbox.try_recv() {
@@ -72,8 +121,15 @@ impl<M: Medium> SourceTask<M> {
                     if superseded {
                         continue;
                     }
+                    self.fresh = false;
                     let outcome = self.want(source).await;
-                    report(revision, outcome);
+                    let fresh = std::mem::take(&mut self.fresh);
+                    report(SourceReport::Outcome { revision, outcome, fresh });
+                    if fresh {
+                        self.watch(&report);
+                    } else if self.handle.is_none() {
+                        self.readiness = None;
+                    }
                 }
                 SourceCommand::Event(event) => {
                     if let Some(handle) = self.handle.as_mut() {
@@ -83,6 +139,10 @@ impl<M: Medium> SourceTask<M> {
                 SourceCommand::Shown(shown) => {
                     self.shown = Some(shown);
                     self.tell_shown(false);
+                }
+                SourceCommand::Watch(generation) => {
+                    self.watching = generation;
+                    self.watch(&report);
                 }
                 SourceCommand::Dispose => break,
             }
@@ -97,6 +157,7 @@ impl<M: Medium> SourceTask<M> {
             let handle = create(&self.medium, &self.cancel, &self.id, source.clone()).await?;
             self.handle = Some(handle);
             self.current = Some(source);
+            self.fresh = true;
             self.tell_shown(true);
             return Ok(self.present());
         };
@@ -117,6 +178,7 @@ impl<M: Medium> SourceTask<M> {
                 let handle = replacement?;
                 self.handle = Some(handle);
                 self.current = Some(source);
+                self.fresh = true;
                 self.tell_shown(true);
                 Ok(self.present())
             }
@@ -129,6 +191,22 @@ impl<M: Medium> SourceTask<M> {
                 Err(error)
             }
         }
+    }
+
+    /// Follows the current handle's readiness for the watcher the kernel asked for, reporting it at
+    /// once: a handle without a signal is ready as soon as it is live.
+    fn watch(&mut self, report: &impl Fn(SourceReport<M::Presentation>)) {
+        self.readiness = None;
+        let (Some(generation), Some(handle)) = (self.watching, self.handle.as_mut()) else { return };
+        let ready = match handle.ready() {
+            Some(mut readiness) => {
+                let ready = *readiness.borrow_and_update();
+                self.readiness = Some(readiness);
+                ready
+            }
+            None => true,
+        };
+        report(SourceReport::Ready { generation, ready });
     }
 
     fn present(&self) -> M::Presentation {

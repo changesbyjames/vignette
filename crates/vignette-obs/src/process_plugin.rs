@@ -10,7 +10,9 @@
 //! - `initialize {}` → `{ kinds: string[] }`: the source kinds the process renders.
 //! - `load { kind }` → `null`: once before a kind's first create.
 //! - `create { kind, handle, source, context: { canvas, inputKinds, serve, show } }` →
-//!   `{ input: { kind, settings, audio } }`. `handle` is the runtime's name for the new handle.
+//!   `{ input: { kind, settings, audio, readiness? } }`. `handle` is the runtime's name for the new
+//!   handle; `readiness` (`live` or `drawn`) is when the source counts as ready inside a
+//!   `<Pending>`, by default by the input's kind ([`Readiness::of`]).
 //! - `update { handle, source }` → `{ input }`, or `{ recreate: true }` for a handle without update.
 //! - `event { handle, event }` → `null`.
 //! - `dispose { handle }` → `null`.
@@ -42,7 +44,8 @@ use vignette_target::rpc::{Rpc, read_lines};
 
 use crate::json::JsonObject;
 use crate::plugin::{
-    BoxFuture, ContextHost, ObsHandle, ObsInput, ObsSourcePlugin, PluginContext, PluginError, Updated, frame_url,
+    BoxFuture, ContextHost, ObsHandle, ObsInput, ObsSourcePlugin, PluginContext, PluginError, Readiness, Updated,
+    frame_url,
 };
 use crate::stream::{Canvas, Serve, ShowEvent, Source};
 
@@ -52,16 +55,28 @@ struct InputMessage {
     settings: JsonObject,
     #[serde(default)]
     audio: bool,
+    #[serde(default)]
+    readiness: Option<Readiness>,
 }
 
-fn parse_input(value: &Value) -> Result<ObsInput, PluginError> {
-    let input: InputMessage = serde_json::from_value(value.clone())
+/// An input as a process plugin describes it, with when it is ready.
+#[derive(Clone)]
+struct RemoteInput {
+    input: ObsInput,
+    readiness: Readiness,
+}
+
+fn parse_input(value: &Value) -> Result<RemoteInput, PluginError> {
+    let message: InputMessage = serde_json::from_value(value.clone())
         .map_err(|error| PluginError::new(format!("The plugin returned an invalid input: {error}")))?;
-    Ok(ObsInput { kind: input.kind, settings: input.settings, audio: input.audio })
+    let input = ObsInput { kind: message.kind, settings: message.settings, audio: message.audio };
+    let readiness = message.readiness.unwrap_or_else(|| Readiness::of(&input));
+    Ok(RemoteInput { input, readiness })
 }
 
-fn input_json(input: &ObsInput) -> Value {
-    json!({ "kind": input.kind, "settings": input.settings, "audio": input.audio })
+fn input_json(handle: &dyn ObsHandle) -> Value {
+    let input = handle.input();
+    json!({ "kind": input.kind, "settings": input.settings, "audio": input.audio, "readiness": handle.readiness() })
 }
 
 // ---- The runtime's side -------------------------------------------------------------------------
@@ -70,7 +85,7 @@ fn input_json(input: &ObsInput) -> Value {
 struct Connection {
     rpc: Arc<Rpc>,
     contexts: std::sync::Mutex<HashMap<String, PluginContext>>,
-    inputs: std::sync::Mutex<HashMap<String, ObsInput>>,
+    inputs: std::sync::Mutex<HashMap<String, RemoteInput>>,
     child: Mutex<Child>,
 }
 
@@ -258,11 +273,22 @@ struct ProcessHandle {
 
 impl ObsHandle for ProcessHandle {
     fn input(&self) -> ObsInput {
-        self.connection.inputs.lock().expect("inputs").get(&self.handle).cloned().unwrap_or(ObsInput {
-            kind: String::new(),
-            settings: JsonObject::new(),
-            audio: false,
-        })
+        self.connection
+            .inputs
+            .lock()
+            .expect("inputs")
+            .get(&self.handle)
+            .map(|remote| remote.input.clone())
+            .unwrap_or(ObsInput { kind: String::new(), settings: JsonObject::new(), audio: false })
+    }
+
+    fn readiness(&self) -> Readiness {
+        self.connection
+            .inputs
+            .lock()
+            .expect("inputs")
+            .get(&self.handle)
+            .map_or(Readiness::Live, |remote| remote.readiness)
     }
 
     fn update(&mut self, source: Source) -> BoxFuture<'_, Result<Updated, PluginError>> {
@@ -410,7 +436,7 @@ impl Server {
                 let live = guard.as_mut().ok_or_else(|| format!("No handle '{handle}'."))?;
                 match live.update(source).await.map_err(|error| error.to_string())? {
                     Updated::Recreate => Ok(json!({ "recreate": true })),
-                    Updated::Applied => Ok(json!({ "input": input_json(&live.input()) })),
+                    Updated::Applied => Ok(json!({ "input": input_json(live.as_ref()) })),
                 }
             }
             "event" => {
@@ -449,7 +475,7 @@ impl Server {
         };
         let context = PluginContext { canvas: remote.canvas, cancel: self.cancel.child_token(), host: Arc::new(host) };
         let live = plugin.create(source, context).await.map_err(|error| error.to_string())?;
-        let input = input_json(&live.input());
+        let input = input_json(live.as_ref());
         self.handles.lock().expect("handles").insert(handle, Arc::new(Mutex::new(Some(live))));
         Ok(json!({ "input": input }))
     }

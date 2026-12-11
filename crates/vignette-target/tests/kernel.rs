@@ -485,3 +485,256 @@ proptest! {
         })?;
     }
 }
+
+/// `<Pending>` boundaries, resolved by the kernel: a medium whose handles report being drawn when
+/// the test says, and that keeps every snapshot it renders.
+mod pending {
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+
+    use serde_json::{Value, json};
+    use tokio::sync::watch;
+    use vignette_target::BoxFuture;
+    use vignette_target::assets::AssetStore;
+    use vignette_target::kernel::{Kernel, KernelHandle, KernelOptions, Medium, Updated};
+    use vignette_target::status::TargetStatus;
+    use vignette_target::stream::{SetupMessage, ShowEvent, Snapshot, Source, StreamMessage, decode_message_value};
+
+    #[derive(Default)]
+    struct Shared {
+        /// Each source's "drawn" signal, set by the test.
+        drawn: HashMap<String, watch::Sender<bool>>,
+        rendered: Vec<Arc<Snapshot>>,
+        /// Disposed sources, each with how many renders came before its disposal.
+        disposed: Vec<(String, usize)>,
+    }
+
+    struct DrawnMedium {
+        shared: Arc<Mutex<Shared>>,
+    }
+
+    struct DrawnHandle {
+        id: String,
+        shared: Arc<Mutex<Shared>>,
+    }
+
+    impl Medium for DrawnMedium {
+        type Handle = DrawnHandle;
+        type Presentation = ();
+
+        fn setup(&self, _setup: &SetupMessage, _replay: bool) {}
+
+        fn create(&self, source: Source) -> BoxFuture<'static, Result<DrawnHandle, String>> {
+            let shared = Arc::clone(&self.shared);
+            Box::pin(async move { Ok(DrawnHandle { id: source.id, shared }) })
+        }
+
+        fn present(&self, _handle: &DrawnHandle) {}
+
+        fn render(
+            &self,
+            snapshot: Arc<Snapshot>,
+            _live: HashMap<String, ()>,
+        ) -> BoxFuture<'static, Result<(), String>> {
+            self.shared.lock().expect("shared").rendered.push(snapshot);
+            Box::pin(async { Ok(()) })
+        }
+    }
+
+    impl KernelHandle for DrawnHandle {
+        fn update(&mut self, _source: Source) -> BoxFuture<'_, Result<Updated, String>> {
+            Box::pin(async { Ok(Updated::Applied) })
+        }
+
+        fn event(&mut self, _event: ShowEvent) -> BoxFuture<'_, ()> {
+            Box::pin(async {})
+        }
+
+        /// Sources named `slow-*` report being drawn when the test says; others are ready when live.
+        fn ready(&mut self) -> Option<watch::Receiver<bool>> {
+            if !self.id.starts_with("slow") {
+                return None;
+            }
+            let mut shared = self.shared.lock().expect("shared");
+            Some(shared.drawn.entry(self.id.clone()).or_insert_with(|| watch::channel(false).0).subscribe())
+        }
+
+        fn dispose(self) -> BoxFuture<'static, ()> {
+            let mut shared = self.shared.lock().expect("shared");
+            let renders = shared.rendered.len();
+            shared.disposed.push((self.id, renders));
+            Box::pin(async {})
+        }
+    }
+
+    fn message(value: Value) -> StreamMessage {
+        decode_message_value(value).expect("a valid stream message")
+    }
+
+    fn item(id: &str, source: &str) -> Value {
+        let rect = json!({ "x": 0, "y": 0, "width": 16, "height": 16 });
+        json!({
+            "id": id,
+            "sourceId": source,
+            "frame": rect,
+            "placement": {
+                "destination": rect,
+                "sourceCrop": { "top": 0, "right": 0, "bottom": 0, "left": 0 },
+                "alignment": { "horizontal": "center", "vertical": "center" },
+                "fit": "stretch",
+            },
+            "visible": true,
+            "opacity": 1,
+            "rotation": 0,
+        })
+    }
+
+    /// One scene: `content` placed by item `main` inside a boundary, over a fallback `spinner`.
+    fn update(revision: i64, content: &str, hold: &str) -> StreamMessage {
+        update_with(revision, content, Some(hold))
+    }
+
+    /// One scene placing `content` by item `main`, inside a boundary when `hold` is given.
+    fn update_with(revision: i64, content: &str, hold: Option<&str>) -> StreamMessage {
+        let pending = hold.map_or_else(Vec::new, |hold| {
+            vec![json!({
+                "id": "p",
+                "content": ["main"],
+                "at": 1,
+                "fallback": [item("loading", "spinner")],
+                "hold": hold,
+            })]
+        });
+        let source = |id: &str| json!({ "id": id, "kind": "fake", "props": {}, "size": { "width": 16, "height": 16 } });
+        message(json!({
+            "kind": "update",
+            "snapshot": {
+                "id": "show",
+                "revision": revision,
+                "canvas": { "width": 64, "height": 36, "frameRate": 30 },
+                "activeScene": "a",
+                "scenes": [{
+                    "id": "a",
+                    "items": [item("main", content)],
+                    "pending": pending,
+                }],
+                "sources": [source(content), source("spinner")],
+            },
+        }))
+    }
+
+    fn start() -> (Kernel<DrawnMedium>, Arc<Mutex<Shared>>) {
+        let shared = Arc::new(Mutex::new(Shared::default()));
+        let dir = std::env::temp_dir().join(format!("vignette-pending-test-{}", std::process::id()));
+        let kernel = Kernel::start(
+            Arc::new(DrawnMedium { shared: Arc::clone(&shared) }),
+            KernelOptions { assets: Arc::new(AssetStore::new(dir)), fetch: None, kinds: None },
+        );
+        kernel.apply(message(json!({
+            "kind": "setup",
+            "id": "show",
+            "canvas": { "width": 64, "height": 36, "frameRate": 30 },
+            "assets": { "version": "v", "entries": [] },
+            "serve": {},
+        })));
+        (kernel, shared)
+    }
+
+    /// The items of the last render, as `(item, source, visible)`.
+    async fn shows(shared: &Arc<Mutex<Shared>>, wanted: &[(&str, &str, bool)]) {
+        let wanted: Vec<(String, String, bool)> =
+            wanted.iter().map(|(item, source, visible)| ((*item).to_owned(), (*source).to_owned(), *visible)).collect();
+        let last = || {
+            let shared = shared.lock().expect("shared");
+            shared.rendered.last().map(|snapshot| {
+                snapshot.scenes[0]
+                    .items
+                    .iter()
+                    .map(|item| (item.id.clone(), item.source_id.clone(), item.visible))
+                    .collect::<Vec<_>>()
+            })
+        };
+        for _ in 0..200 {
+            if last().as_ref() == Some(&wanted) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        panic!("the last render shows {:?}, not {wanted:?}", last());
+    }
+
+    fn draw(shared: &Arc<Mutex<Shared>>, id: &str) {
+        let mut shared = shared.lock().expect("shared");
+        shared.drawn.entry(id.to_owned()).or_insert_with(|| watch::channel(false).0).send_replace(true);
+    }
+
+    async fn status(kernel: &Kernel<DrawnMedium>, check: impl Fn(&TargetStatus) -> bool) {
+        let mut status = kernel.status();
+        tokio::time::timeout(Duration::from_secs(1), status.wait_for(check))
+            .await
+            .expect("the status")
+            .expect("a status");
+    }
+
+    #[tokio::test]
+    async fn the_fallback_shows_until_the_content_is_drawn() {
+        let (kernel, shared) = start();
+        kernel.apply(update(1, "slow-a", "none"));
+        shows(&shared, &[("main", "slow-a", true), ("loading", "spinner", true)]).await;
+        status(&kernel, |status| status.ready.get("slow-a") == Some(&false)).await;
+        draw(&shared, "slow-a");
+        shows(&shared, &[("main", "slow-a", true), ("loading", "spinner", false)]).await;
+        status(&kernel, |status| status.ready.get("slow-a") == Some(&true)).await;
+        kernel.dispose().await;
+    }
+
+    #[tokio::test]
+    async fn a_source_already_drawn_never_flashes_the_fallback() {
+        let (kernel, shared) = start();
+        kernel.apply(update_with(1, "slow-a", None));
+        shows(&shared, &[("main", "slow-a", true)]).await;
+        draw(&shared, "slow-a");
+        let before = shared.lock().expect("shared").rendered.len();
+        // A boundary starts waiting on a source that has drawn: its watcher's first report is
+        // awaited before anything is presented.
+        kernel.apply(update(2, "slow-a", "none"));
+        shows(&shared, &[("main", "slow-a", true), ("loading", "spinner", false)]).await;
+        let flashed = shared.lock().expect("shared").rendered[before..]
+            .iter()
+            .any(|snapshot| snapshot.scenes[0].items.iter().any(|item| item.source_id == "spinner" && item.visible));
+        assert!(!flashed, "no render showed the fallback");
+        kernel.dispose().await;
+    }
+
+    #[tokio::test]
+    async fn hold_previous_keeps_the_old_content_until_the_new_is_drawn() {
+        let (kernel, shared) = start();
+        kernel.apply(update(1, "quick", "previous"));
+        shows(&shared, &[("main", "quick", true), ("loading", "spinner", false)]).await;
+        kernel.apply(update(2, "slow-b", "previous"));
+        // The new content draws beneath the old, which is kept with its handle.
+        shows(&shared, &[("main", "slow-b", true), ("main~held", "quick", true), ("loading", "spinner", true)]).await;
+        assert!(shared.lock().expect("shared").disposed.is_empty(), "the held source keeps its handle");
+        draw(&shared, "slow-b");
+        shows(&shared, &[("main", "slow-b", true), ("loading", "spinner", false)]).await;
+        // The old source is disposed only after a render without it.
+        for _ in 0..200 {
+            if !shared.lock().expect("shared").disposed.is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let (id, without) = {
+            let shared = shared.lock().expect("shared");
+            let (id, renders) = shared.disposed.first().cloned().expect("the old source is disposed");
+            let without = shared.rendered[..renders]
+                .iter()
+                .any(|snapshot| snapshot.scenes[0].items.iter().all(|item| item.source_id != "quick"));
+            (id, without)
+        };
+        assert_eq!(id, "quick");
+        assert!(without, "disposed after a render without it");
+        kernel.dispose().await;
+    }
+}

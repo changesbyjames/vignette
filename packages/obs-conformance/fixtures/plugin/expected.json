@@ -1,5 +1,5 @@
 {
-  "recordedWith": "vignette obs (TypeScript reference runtime)",
+  "recordedWith": "vignette-obs (Rust runtime)",
   "steps": [
     {
       "state": {
@@ -1293,20 +1293,7 @@
           "{dir}/sources/d8bf4f7b6112536df19db7f1d2c61776.html": "sha256-v4Wl0BVgGpTSelATj5iCef5V6f5wi2Vk1Gwisq/4lpY="
         }
       },
-      "commands": [
-        {
-          "requestType": "CallVendorRequest",
-          "inputName": "vignette/plugin/main.b",
-          "requestData": {
-            "vendorName": "vignette-conformance",
-            "requestType": "probe",
-            "requestData": {
-              "lifecycle": "dispose",
-              "label": "b2"
-            }
-          }
-        }
-      ],
+      "commands": [],
       "status": {
         "phase": "settled",
         "sources": {
