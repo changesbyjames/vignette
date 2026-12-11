@@ -140,6 +140,30 @@ export class FakeObs implements ObsTransport {
     return scene;
   }
 
+  /**
+   * Another connection to this OBS, as each target of an `obsStack` has its own: requests reach
+   * the same scenes and inputs, and events reach every client, but disconnecting one leaves the
+   * others connected.
+   */
+  client(): ObsTransport {
+    let open = false;
+    const closed = () => Promise.reject(new Error("Fake OBS client is not connected."));
+    return {
+      connect: async (options) => {
+        const info = await this.connect(options);
+        open = true;
+        return info;
+      },
+      disconnect: () => {
+        open = false;
+        return Promise.resolve();
+      },
+      call: (requestType, requestData) => (open ? this.call(requestType, requestData) : closed()),
+      callBatch: (requests) => (open ? this.callBatch(requests) : closed()),
+      on: (event, listener) => this.on(event, listener),
+    };
+  }
+
   /** Gives an input a picture size, as OBS does once it decodes a frame; 0 undoes it. */
   draw(inputName: string, width = 1920, height = 1080): this {
     this.input({ inputName }).size = { width, height };

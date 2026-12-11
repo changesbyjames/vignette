@@ -33,6 +33,8 @@ export interface ObsDesired {
 export interface ObsMachineInput {
   /** "Not ready" answers retried before the failure counts as a connection failure. */
   readonly maximumNotReady: number;
+  /** Whether the target sets OBS's program scene to the snapshot's `activeScene`. */
+  readonly program: boolean;
 }
 
 /** What the machine knows; async work lives in its actors. */
@@ -151,7 +153,7 @@ export const obsMachine = setup({
       error: ({ event }) => asError("error" in event ? event.error : undefined, "OBS failed."),
     }),
     plan: assign({
-      result: ({ context: { desired, observed, settledActiveScene } }) =>
+      result: ({ context: { desired, observed, settledActiveScene, program } }) =>
         desired === undefined || observed === undefined
           ? missing()
           : planObsUpdate({
@@ -159,6 +161,7 @@ export const obsMachine = setup({
               handles: desired.handles,
               observed,
               settledActiveScene,
+              program,
             }),
     }),
   },

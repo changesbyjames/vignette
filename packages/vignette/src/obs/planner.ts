@@ -50,6 +50,11 @@ export interface ObsPlannerInput {
    * when `activeScene` differs from it, so a re-observation never fights an operator's switch.
    */
   readonly settledActiveScene?: string;
+  /**
+   * Whether to set the program scene at all. Default `true`; `false` for a target whose scenes
+   * something else puts on program, such as an `obsStack` nesting them in its own scene.
+   */
+  readonly program?: boolean;
 }
 
 /** A plan, or the problems that make the snapshot unsafe to converge. */
@@ -107,7 +112,7 @@ export function planObsUpdate(input: ObsPlannerInput): ObsPlanResult {
   planScenes(planning);
   for (const source of input.desired.sources) planInput(planning, source);
   for (const scene of input.desired.scenes) planSceneItems(planning, scene);
-  planProgramScene(planning);
+  if (input.program !== false) planProgramScene(planning);
   if (planning.managed.duplicatePlacements.length === 0) prune(planning);
   planning.problems.push(...validateOperationDependencies(planning.operations));
   if (planning.problems.length > 0) return { ok: false, problems: planning.problems };

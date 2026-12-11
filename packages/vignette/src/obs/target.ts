@@ -88,6 +88,12 @@ export interface ObsTargetOptions {
   readonly builtins?: boolean;
   /** Backoff for reconnects and "not ready" retries. */
   readonly retry?: ObsRetryOptions;
+  /**
+   * Whether the target puts the show's `activeScene` on program. Default `true`. With `false` it
+   * never sets the program scene, and its scenes go out only where something else places them:
+   * an `obsStack` nests them in its own scene, or an operator does.
+   */
+  readonly program?: boolean;
   /** How requests reach OBS; defaults to obs-websocket. Tests pass a fake. */
   readonly transport?: ObsTransport;
   /** Timers and jitter; defaults to real timers. Tests pass a manual clock. */
@@ -106,7 +112,7 @@ const BUILTIN_PLUGINS: readonly ObsSourcePlugin[] = [
 ];
 
 /** Real timers and `Math.random`. */
-const SYSTEM_CLOCK: ObsClock = {
+export const SYSTEM_CLOCK: ObsClock = {
   schedule(delayMs, callback) {
     const timer = setTimeout(callback, delayMs);
     return () => {
@@ -157,7 +163,10 @@ export function obsTarget(options: ObsTargetOptions = {}): Target {
     },
   });
   const actor = createActor(machine, {
-    input: { maximumNotReady: retry.maximumNotReadyAttempts ?? 5 },
+    input: {
+      maximumNotReady: retry.maximumNotReadyAttempts ?? 5,
+      program: options.program !== false,
+    },
   }).start();
   const plugins = [
     ...(options.builtins === false ? [] : BUILTIN_PLUGINS),
@@ -595,7 +604,7 @@ function recreating(
 }
 
 /** Capped exponential backoff for `attempt`, randomised by the jitter ratio. */
-function backoff(attempt: number, retry: ObsRetryOptions, random: number): number {
+export function backoff(attempt: number, retry: ObsRetryOptions, random: number): number {
   const initial = Math.max(1, retry.initialDelayMs ?? 250);
   const maximum = Math.max(initial, retry.maximumDelayMs ?? 10_000);
   const jitter = Math.min(1, Math.max(0, retry.jitterRatio ?? 0.2));
