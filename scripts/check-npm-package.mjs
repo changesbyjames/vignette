@@ -18,6 +18,7 @@ const packages = [
       "./dom",
       "./obs",
       "./obs/testing",
+      "./native",
       "./frame",
       "./frame/mount",
       "./bundle",

@@ -1,6 +1,7 @@
-//! The relay the `moq` plugin runs: a local [`moq`](https://github.com/moq-dev/moq) CLI that
+//! The relay both `moq` plugins share: a local [`moq`](https://github.com/moq-dev/moq) CLI that
 //! subscribes to a Media over QUIC broadcast and serves it as RTMP on a local port, supervised and
-//! restarted when it exits. The OBS plugin points a media source at it.
+//! restarted when it exits. The OBS plugin points a media source at it; the native plugin plays
+//! it with FFmpeg.
 //!
 //! The relay runs `moq` from `PATH`, or the executable named by `VIGNETTE_MOQ_CLI`.
 

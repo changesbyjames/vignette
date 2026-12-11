@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 1896f8b31056db24b276586148ac1e39ff32ce9493b7c2b6ccd6eeb8f296acf9 # shrinks to channel = AudioChannel { balance: 0.0, filters: [], monitor: Off, mono: false, muted: false, sync_offset_ms: 0, tracks: [1], volume_db: 0.0 }, fault = NaN, at = 0
