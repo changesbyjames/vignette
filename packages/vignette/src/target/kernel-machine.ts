@@ -85,6 +85,18 @@ export interface KernelContext<Handle> {
   /** The revision of the last failed apply, until an apply succeeds. */
   readonly failed?: number;
   readonly assets?: TargetAssetProgress;
+  /**
+   * The actor downloading the assets of a setup that changed only its assets while ready, until it
+   * is done. Nothing new is applied meanwhile, so no source is created before its asset is stored.
+   */
+  readonly refreshing?: string;
+  /** Asset refreshes started so far, so each actor gets an ID of its own. */
+  readonly refreshes: number;
+  /**
+   * An asset refresh finished: the next apply that settles evicts what the setup no longer lists,
+   * once the medium has stopped showing it.
+   */
+  readonly stale: boolean;
   readonly handles: ReadonlyMap<string, HandleEntry<Handle>>;
   readonly connection?: TargetConnection;
   readonly audio?: TargetAudio;
@@ -282,6 +294,8 @@ export function createKernelMachine<Handle extends TargetHandle>() {
     guards: {
       sameSetup: ({ context, event }) =>
         event.type === "setup" && sameSetup(context.setup, event.setup),
+      sameStream: ({ context, event }) =>
+        event.type === "setup" && sameStream(context.setup, event.setup),
     },
     actions: {
       disposeHandles: (_args, _handles: readonly Handle[]) => missing(),
@@ -300,6 +314,8 @@ export function createKernelMachine<Handle extends TargetHandle>() {
       ready: new Map(),
       spawned: 0,
       owed: false,
+      refreshes: 0,
+      stale: false,
     }),
     invoke: [{ src: "connection" }, { src: "audio" }],
     initial: "idle",
@@ -313,6 +329,27 @@ export function createKernelMachine<Handle extends TargetHandle>() {
           actions: assign({ desired: undefined, settled: undefined, failed: undefined }),
         },
         {
+          // The same stream with other assets, such as an image a show was given: keep every
+          // handle, download what is new beside them, and apply nothing until it is stored.
+          guard: and([stateIn("#kernel.ready"), "sameStream"]),
+          actions: enqueueActions(({ context, event, enqueue }) => {
+            if (context.refreshing !== undefined) enqueue.stopChild(context.refreshing);
+            const total = context.input.assets ? event.setup.assets.entries.length : 0;
+            if (total === 0) {
+              enqueue.assign({ setup: event.setup, refreshing: undefined, stale: true });
+              return;
+            }
+            const id = `assets:${String(context.refreshes)}`;
+            enqueue.spawnChild("ensureAssets", { id, input: event.setup });
+            enqueue.assign({
+              setup: event.setup,
+              refreshing: id,
+              refreshes: context.refreshes + 1,
+              assets: { done: 0, total, failed: [] },
+            });
+          }),
+        },
+        {
           // A new stream: drop everything from the old one and start over.
           target: ".starting",
           reenter: true,
@@ -322,6 +359,7 @@ export function createKernelMachine<Handle extends TargetHandle>() {
               if (entry.status === "preparing") enqueue.stopChild(creatorId(id));
             }
             for (const watcher of context.watching.values()) enqueue.stopChild(watcher.actor);
+            if (context.refreshing !== undefined) enqueue.stopChild(context.refreshing);
             enqueue({ type: "disposeHandles", params: liveHandles(context.handles) });
             enqueue({ type: "evictAssets", params: event.setup.assets.entries });
             enqueue.assign({
@@ -338,6 +376,8 @@ export function createKernelMachine<Handle extends TargetHandle>() {
               pending: undefined,
               plan: undefined,
               assets: undefined,
+              refreshing: undefined,
+              stale: false,
               desired: undefined,
               settled: undefined,
               failed: undefined,
@@ -478,14 +518,7 @@ export function createKernelMachine<Handle extends TargetHandle>() {
         }),
         invoke: { src: "ensureAssets", input: ({ context }) => context.setup ?? missing() },
         on: {
-          assetProgress: {
-            actions: assign({
-              assets: ({ context: { assets = { done: 0, total: 0, failed: [] } }, event }) =>
-                event.error === undefined
-                  ? { ...assets, done: assets.done + 1 }
-                  : { ...assets, failed: [...assets.failed, event.name] },
-            }),
-          },
+          assetProgress: { actions: assign({ assets: progressed }) },
           assetsDone: [
             {
               guard: ({ event }) => event.error !== undefined,
@@ -498,12 +531,27 @@ export function createKernelMachine<Handle extends TargetHandle>() {
       },
       ready: {
         initial: "idle",
+        on: {
+          // An asset refresh (see `setup`): its progress, then applying again. A refresh that
+          // failed is reported and applied anyway, so only the sources naming what is missing
+          // fail, and the rest of the show goes on.
+          assetProgress: { actions: assign({ assets: progressed }) },
+          assetsDone: {
+            guard: ({ context }) => context.refreshing !== undefined,
+            actions: assign(({ event }) =>
+              event.error === undefined
+                ? { refreshing: undefined, stale: true }
+                : { refreshing: undefined, stale: true, error: event.error },
+            ),
+          },
+        },
         states: {
           // Apply whenever something is pending: an update, or a handle that just arrived.
           idle: {
             always: [
               {
-                guard: ({ context }) => context.pending !== undefined,
+                guard: ({ context }) =>
+                  context.pending !== undefined && context.refreshing === undefined,
                 target: "applying",
                 actions: enqueueActions(({ context, enqueue }) => {
                   // Diff handles against the pending snapshot: spawn creates, stop abandoned
@@ -556,6 +604,12 @@ export function createKernelMachine<Handle extends TargetHandle>() {
                     return revision < (context.failed ?? 0)
                       ? { handles, plan: undefined, settled }
                       : { handles, plan: undefined, settled, error: undefined, failed: undefined };
+                  }),
+                  enqueueActions(({ context, enqueue }) => {
+                    // What an asset refresh left behind, now the medium shows this revision.
+                    if (!context.stale || context.setup === undefined) return;
+                    enqueue({ type: "evictAssets", params: context.setup.assets.entries });
+                    enqueue.assign({ stale: false });
                   }),
                 ],
               },
@@ -675,6 +729,33 @@ function withEntry<Handle>(
  */
 function sameSetup(current: SetupMessage | undefined, next: SetupMessage): boolean {
   return current !== undefined && JSON.stringify(current) === JSON.stringify(next);
+}
+
+/**
+ * Whether a setup is the same stream as the current one with other assets: the same show, canvas
+ * and serve locations, so every handle still stands.
+ */
+function sameStream(current: SetupMessage | undefined, next: SetupMessage): boolean {
+  if (current === undefined) return false;
+  const { assets: _current, ...left } = current;
+  const { assets: _next, ...right } = next;
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+/** What `progressed` reads: the kernel's context and one asset's progress. */
+interface ProgressArgs<Handle> {
+  readonly context: KernelContext<Handle>;
+  readonly event: AssetProgressEvent;
+}
+
+/** The asset progress with one more asset done or failed. */
+function progressed<Handle>({
+  context: { assets = { done: 0, total: 0, failed: [] } },
+  event,
+}: ProgressArgs<Handle>): TargetAssetProgress {
+  return event.error === undefined
+    ? { ...assets, done: assets.done + 1 }
+    : { ...assets, failed: [...assets.failed, event.name] };
 }
 
 /** Marks sources `error` with their errors, dropping their handles. */

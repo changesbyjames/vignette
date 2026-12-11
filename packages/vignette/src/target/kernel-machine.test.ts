@@ -326,7 +326,8 @@ describe("target kernel machine", () => {
     kernel.creates[0]?.send({ type: "handleCreated", id: "a", handle, source: color("a") });
     await finishApply(kernel);
 
-    const next = setup(1);
+    // Another canvas is another stream; a setup that changes only its assets keeps the handles.
+    const next = { ...setup(1), canvas: { width: 1280, height: 720 } };
     kernel.actor.send({ type: "setup", setup: next });
     expect(kernel.disposed).toEqual([handle]);
     // The first setup evicted everything but its own (empty) manifest.
