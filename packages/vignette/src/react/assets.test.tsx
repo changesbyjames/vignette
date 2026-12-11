@@ -158,6 +158,37 @@ describe("useAsset", () => {
     expect(fetch.mock.calls[0]?.[0].href).toBe("https://cdn.example/show/assets/logo.png");
   });
 
+  it("downloads every listed asset on setup, so a source naming one later draws at once", async () => {
+    const fetch = serve(LOGO, Promise.resolve());
+    const queue = createAsyncQueue<StreamMessage>();
+    const container = render(
+      <Stream source={queue}>
+        <Suspense fallback={<p className="loading" />}>
+          <Stage />
+        </Suspense>
+      </Stream>,
+    );
+    const [setup, update] = messages(await sha256(LOGO));
+    if (setup === undefined || update?.kind !== "update") throw new Error("No messages.");
+    // The scene places nothing yet: the setup alone downloads the image.
+    queue.push(setup);
+    queue.push({
+      kind: "update",
+      snapshot: { ...update.snapshot, sources: [], scenes: [{ id: "main", items: [] }] },
+    });
+    await settle();
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    // Placing it now draws it without suspending or downloading again.
+    queue.push({ kind: "update", snapshot: { ...update.snapshot, revision: 2 } });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(container.querySelector(".loading")).toBeNull();
+    expect(container.querySelector("img")?.getAttribute("src")).toBe("blob:asset-0");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it("throws a hash mismatch to the error boundary", async () => {
     serve(new TextEncoder().encode("tampered"), Promise.resolve());
     const queue = createAsyncQueue<StreamMessage>();

@@ -577,8 +577,8 @@ await composer.ready();
 
 **Hosting without a long-lived composer.** A host that cannot keep a composer in memory, such as a
 Cloudflare Durable Object with hibernating WebSockets, keeps the show's state in storage and
-composes the show anew from it on each change. Setup is fixed for the life of a show, so the host
-saves it once; each change sends only the new update:
+composes the show anew from it on each change. Setup rarely changes (only when the show's assets
+do), so the host saves it and sends it again only when it differs; each change sends the new update:
 
 ```ts
 const composer = compose(show(state), {
@@ -762,8 +762,10 @@ function Status() {
 - **`<Stage>`** renders one scene as positioned elements from the compiled Yoga frames. Omit `scene`
   to follow the show's `activeScene`. It is a plain component: style it, wrap it, render two of them
   side by side under one stream.
-- **Assets suspend.** `useAsset(name)` throws its promise until the download completes. Downloads
-  are TanStack queries keyed by content hash, deduped across stages and surviving remounts.
+- **Assets download on setup.** `<Stream>` downloads every asset the setup lists as soon as it
+  arrives, as the other targets do, so a source that names one later draws at once. `useAsset(name)`
+  throws its promise until the download completes. Downloads are TanStack queries keyed by content
+  hash, deduped across stages and surviving remounts.
 - **Hooks for custom rendering.** `useSnapshot()`, `useScene(id)`, `useAsset(name)`, `useCanvas()`,
   `useSetup()`, `useStreamStatus()`, `useStreamEvents(handler)`, `useFrameUrl(frame, sourceId)`.
 
@@ -890,10 +892,16 @@ setup ──▶ fetch missing assets ──▶ verify ──▶ connect ──�
 ```
 
 The cache is a directory keyed by hash, so OBS inputs get local file paths and a show that changes
-one logo re-downloads one file. Entries no longer in the manifest are evicted on the next setup. The
-files OBS loads (assets, and pages such as text sources write) live in `dir`, by default
-`@strangecyan/vignette/obs` in the user's cache directory, and stay after the target stops: OBS
-saves their paths in its scene collection and asks for any missing file when it starts.
+one logo re-downloads one file.
+
+**Changing assets.** A setup that differs only in its assets, such as a show given a new image, is
+the same stream: every source stays as it is while the new assets download beside them, then the
+updates that arrived meanwhile are applied. An asset the setup no longer lists is evicted once the
+next revision is applied, so the medium never loses a file it still shows. A setup with another
+`id`, `canvas` or `serve` is a new stream, and the target starts over. The files OBS loads (assets,
+and pages such as text sources write) live in `dir`, by default `@strangecyan/vignette/obs` in the
+user's cache directory, and stay after the target stops: OBS saves their paths in its scene
+collection and asks for any missing file when it starts.
 
 **Locations come from the stream.** The host published `serve.stream`, `serve.assets` and
 `serve.frames` when it composed; the target reads them from setup. Frame pages are opened at

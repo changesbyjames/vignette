@@ -1,8 +1,14 @@
 import { use } from "react";
-import { useSuspenseQuery, type QueryClient } from "@tanstack/react-query";
+import {
+  queryOptions,
+  useQueries,
+  useSuspenseQuery,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { z } from "zod";
 
 import type { AssetEntry } from "../core/assets.js";
+import type { SetupMessage } from "../stream/messages.js";
 import { verifyAssetHash } from "../target/asset-store.js";
 import { useStreamContext } from "./context.js";
 import { useSetup } from "./hooks.js";
@@ -35,15 +41,31 @@ export function useAsset(name: string): string {
   // Before the stream's setup arrives there is no manifest to look the name up in: suspend.
   const setup = useSetup() ?? use(client.setup);
   const entry = setup.assets.entries.find((candidate) => candidate.name === name);
-  const base = setup.serve.assets;
-  const { data } = useSuspenseQuery({
+  const { data } = useSuspenseQuery(assetQuery(name, entry, setup.serve.assets));
+  return data;
+}
+
+/**
+ * Downloads every asset the stream's setup lists as soon as it arrives, and keeps each one while
+ * the stream lists it, as the OBS and DOM targets do: a source that names one later, such as the
+ * image of a layout switched to, draws at once instead of suspending on its download. A failed
+ * download surfaces where a source uses the asset (`useAsset`), not here.
+ */
+export function usePreloadedAssets(setup: SetupMessage | undefined): void {
+  const entries = setup?.assets.entries ?? [];
+  const base = setup?.serve.assets;
+  useQueries({ queries: entries.map((entry) => assetQuery(entry.name, entry, base)) });
+}
+
+/** The query that downloads one asset: shared by every use of it, by content hash. */
+function assetQuery(name: string, entry: AssetEntry | undefined, base: string | undefined) {
+  return queryOptions({
     queryKey: assetQueryKey(entry?.hash ?? `missing:${name}`),
     queryFn: async ({ signal }) => downloadAsset(name, entry, base, signal),
     staleTime: Infinity,
     gcTime: ASSET_GC_TIME_MS,
     retry: (failures, error) => failures < 2 && !(error instanceof PermanentAssetError),
   });
-  return data;
 }
 
 /**
