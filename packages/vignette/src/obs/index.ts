@@ -5,6 +5,14 @@ export {
   type ObsRetryOptions,
   type ObsTargetOptions,
 } from "./target.js";
+export {
+  obsStack,
+  type ObsStack,
+  type ObsStackLayer,
+  type ObsStackLayerStatus,
+  type ObsStackOptions,
+  type ObsStackStatus,
+} from "./stack.js";
 export type {
   ObsHandle,
   ObsInput,

@@ -775,6 +775,45 @@ source placed in more than one scene is rendered once by `<Stream>` into its own
 `<Stage>` moves into the box that shows it with `moveBefore` (falling back to `append`, which
 reloads iframes outside Chromium) and back to a hidden host when no stage shows it.
 
+### Stacking streams
+
+Several shows can go out as one, each over the last: a camera grid with an overlay of graphics over
+it, composed by separate composers that know nothing of each other. `<Stack>` shows them in a
+browser the way `obsStack` puts them in OBS.
+
+```tsx
+import {
+  Stack,
+  StackLayer,
+  StackStage,
+  useStack,
+  useStreamStatus,
+} from "@strangecyan/vignette/react";
+
+<Stack
+  streams={[
+    { id: "grid", url: "/grid/stream" },
+    { id: "overlay", url: "/overlay/stream" },
+  ]}
+>
+  <StackStage className="aspect-video" />
+  <StackLayer id="grid">
+    <Status />
+  </StackLayer>
+</Stack>;
+```
+
+- **`streams`** are bottom first, keyed by `id`: reordering keeps every connection. Every other prop
+  is `<Stream>`'s, given to each. A stream's own `sources` replace the stack's for it, for a stream
+  from elsewhere that should be given fewer plugins.
+- **`<StackStage>`** renders each stream's `<Stage>` over the same box, following its active scene,
+  in the bottom stream's aspect ratio. Streams should share a canvas; one of another shape is fitted
+  inside. Only the bottom stream takes pointer events.
+- **`<StackLayer id>`** puts its children inside one stream, so `useStreamStatus()`, `<Stage>` and
+  the other hooks read it. **`useStack()`** reads every stream: ID, latest snapshot and status.
+- **Each stream is its own.** It keeps its own connection, sources and sound, and its show's mix is
+  its own bus, as in OBS. A source two streams place plays twice.
+
 ### DOM, without React
 
 `@strangecyan/vignette/dom` is a separate target for pages without React. It shares the source
@@ -884,6 +923,37 @@ when OBS refuses the session for good (close code 4011), which also fails the re
 `connection.phase: "retry-wait"`; both are observable states rather than exceptions. `status.assets`
 reports `{ done, total, failed }` during the asset stage. A source whose plugin is still preparing
 shows as such while the rest of the scene converges around it.
+
+**Stacking streams.** `obsStack` puts several streams in one OBS, each over the last:
+
+```ts
+import { fromSse, obsStack } from "@strangecyan/vignette/obs";
+
+const stack = obsStack({ id: "program", url: "ws://127.0.0.1:4455", password });
+stack.set([
+  { id: "grid", stream: fromSse("https://grid.example.com/stream") },
+  { id: "overlay", stream: fromSse("https://overlay.example.com/stream") },
+]);
+```
+
+Each layer is an `obsTarget` of its own, with `program: false`, converging its show's
+`vignette/<show>/…` as it would alone. The stack owns one more scene, `vignette/<id>`: it nests
+every layer's scenes in it, bottom layer first, with only each layer's active scene enabled, and
+puts it on program once something is in it. A layer that switches scenes shows one nested scene and
+hides another, a cut. The stack's scene is the stack's alone: an item no layer places is removed
+from it. `set` again to reorder, add or drop layers; a dropped layer's scenes stay in OBS, as a
+stopped target's do, unless the stack is made with `prune: true`, for a stack that is all that
+converges vignette shows in its OBS. Then, once every layer's show is known (from its snapshots, or
+the `show` a layer is set with, which keeps that show's scenes while its stream connects), the
+scenes of any other show are removed, and OBS frees their inputs with them: a dropped layer's, or
+what an earlier run left. Two layers for the same show, or a layer for a show named as the stack,
+are left out and say so in `stack.status.layers`. A layer may carry its own `sources`, in place of
+the stack's, for a stream from elsewhere that should be given fewer plugins than the stack's own.
+Every option but `id`, `program`, `prune` and `transport` (a factory: one connection per layer, and
+one for the stack) is the targets' own.
+
+`obsTarget({ program: false })` alone never touches the program scene, for a show something else
+puts on air.
 
 ---
 

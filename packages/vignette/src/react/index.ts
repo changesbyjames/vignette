@@ -1,6 +1,17 @@
 export { Stream, type StreamProps } from "./stream.js";
 export { Stage, type StageProps } from "./stage.js";
 export {
+  Stack,
+  StackLayer,
+  StackStage,
+  useStack,
+  type StackLayerProps,
+  type StackLayerState,
+  type StackProps,
+  type StackStageProps,
+  type StackStream,
+} from "./stack.js";
+export {
   useCanvas,
   useFrameUrl,
   useScene,

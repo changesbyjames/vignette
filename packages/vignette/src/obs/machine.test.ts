@@ -108,7 +108,7 @@ function run(observations: (ObservedObsState | Error)[] = [], connectFailures = 
       }),
     },
   });
-  const actor = createActor(machine, { input: { maximumNotReady: 2 } }).start();
+  const actor = createActor(machine, { input: { maximumNotReady: 2, program: true } }).start();
   const state = () => actor.getSnapshot();
   return {
     actor,

@@ -42,6 +42,19 @@ export function parseManagedName(name: string, show: string): ManagedName | unde
   return parts.length === 3 && id !== undefined && isStableId(id) ? { id } : undefined;
 }
 
+/**
+ * The show whose namespace a name is in: `<show>` of `vignette/<show>` or `vignette/<show>/<id>`.
+ * Undefined for anything else, operator-made names included.
+ */
+export function managedShowOf(name: string): string | undefined {
+  const parts = name.split(SEPARATOR);
+  const show = parts[1];
+  if (parts[0] !== PREFIX || show === undefined || !isStableId(show)) return undefined;
+  if (parts.length === 2) return show;
+  const id = parts[2];
+  return parts.length === 3 && id !== undefined && isStableId(id) ? show : undefined;
+}
+
 /** A name in a show's namespace: the registry scene (`id` undefined), or a scene or input ID. */
 export interface ManagedName {
   readonly id: string | undefined;
