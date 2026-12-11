@@ -199,7 +199,7 @@ mod tests {
         })
     }
 
-    /// A target evicts what one setup does not list after ensuring its assets, in a task
+    /// The native engine evicts what one setup does not list after ensuring its assets, in a task
     /// of its own. When that task ran after the next setup's assets were ensured, it deleted them.
     #[tokio::test]
     async fn a_late_eviction_keeps_the_newest_manifest() {
