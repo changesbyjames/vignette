@@ -7,6 +7,7 @@ use std::sync::mpsc::SyncSender;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use tokio::sync::Semaphore;
 use vignette_native_process::protocol::{Encoding, FrameInfo, OutputConfig};
 use vignette_target::stream::Canvas;
 
@@ -54,6 +55,10 @@ pub(crate) fn program_frame(canvas: &Canvas, encoding: Option<&Encoding>, larges
     };
     FrameInfo { width, height, rate }
 }
+
+/// The media channel also carries audio. Admit only this many raw pictures at once, including
+/// the one being encoded. Three tightly packed 4K NV12 pictures occupy about 36 MiB.
+const VIDEO_IN_FLIGHT: usize = 3;
 
 pub(crate) struct Pipeline {
     stop: Arc<AtomicBool>,
@@ -181,6 +186,7 @@ fn composite(
     use std::sync::atomic::Ordering::Relaxed;
 
     let mut compositor = Compositor::new(gpu.clone(), width, height, layout);
+    let permits = Arc::new(Semaphore::new(VIDEO_IN_FLIGHT));
     let mut frames: u64 = 0;
     while !stop.load(Ordering::Relaxed) {
         let due = start + Duration::from_secs_f64(frames as f64 / rate);
@@ -189,11 +195,23 @@ fn composite(
         }
         let state = shared.current();
         let started = Instant::now();
-        let encoding = output.outputs.active();
-        let nv12 = compositor.render(&state, encoding);
-        stats.draw.record(started.elapsed().saturating_sub(compositor.last_readback));
+        // Reserve space before conversion and readback. The preview and the frame clock keep
+        // running when an overloaded encoder cannot take a picture.
+        let permit = if output.outputs.active() {
+            let permit = Arc::clone(&permits).try_acquire_owned().ok();
+            if permit.is_none() {
+                stats.video_dropped.fetch_add(1, Relaxed);
+            }
+            permit
+        } else {
+            None
+        };
+        let nv12 = compositor.render(&state, permit.is_some());
         if nv12.is_some() {
+            stats.draw.record(started.elapsed().saturating_sub(compositor.last_readback));
             stats.readback.record(compositor.last_readback);
+        } else {
+            stats.draw.record(started.elapsed());
         }
         stats.frames.fetch_add(1, Relaxed);
         stats.items.store(state.items.len() as u64, Relaxed);
@@ -205,9 +223,9 @@ fn composite(
             *rendered = state.revision;
             changed
         });
-        if let Some(frame) = nv12 {
+        if let (Some(frame), Some(permit)) = (nv12, permit) {
             let pts = (frames as f64 / rate * f64::from(VIDEO_TIME_BASE)).round() as i64;
-            if output.sender.try_send(Media::Video { pts, frame }).is_err() {
+            if output.sender.try_send(Media::Video { pts, frame, _permit: permit }).is_err() {
                 stats.video_dropped.fetch_add(1, Relaxed);
                 tracing::debug!("encoder busy: dropped a frame");
             }

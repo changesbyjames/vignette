@@ -13,7 +13,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use ffmpeg_next as ffmpeg;
 use indexmap::IndexMap;
-use tokio::sync::watch;
+use tokio::sync::{OwnedSemaphorePermit, watch};
 use vignette_native_process::protocol::{OutputConfig, OutputKind, OutputState, OutputStats};
 use vignette_target::status::{Connection, ConnectionPhase};
 
@@ -47,7 +47,12 @@ pub(crate) struct EncoderSettings {
 #[derive(Debug)]
 pub(crate) enum Media {
     /// A frame, at `pts` in 1/90000 s from the pipeline's start.
-    Video { pts: i64, frame: Nv12Frame },
+    Video {
+        pts: i64,
+        frame: Nv12Frame,
+        /// Held through encoding, including the paths that discard a frame or fail to encode it.
+        _permit: OwnedSemaphorePermit,
+    },
     /// A block of [`BLOCK_FRAMES`] stereo frames, at `pts` samples from the pipeline's start.
     Audio { pts: i64, samples: Vec<[f32; 2]> },
 }
@@ -507,7 +512,7 @@ impl Encoders {
         mut send: impl FnMut(ffmpeg::Packet, bool),
     ) -> Result<(), ffmpeg::Error> {
         match media {
-            Media::Video { pts, frame } => {
+            Media::Video { pts, frame, .. } => {
                 let (width, rows) = (self.width as usize, self.height as usize);
                 let mut picture = ffmpeg::frame::Video::new(self.format, self.width, self.height);
                 copy_plane(&mut picture, 0, &frame.y, width, rows);
