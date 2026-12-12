@@ -150,6 +150,14 @@ rate. Video in 4:2:0 (H.264, HEVC and VP9 in practice) is uploaded as its planes
 the GPU with the stream's matrix (BT.709 when untagged, as Chromium assumes). Chromium runs one
 renderer process per site, so many text or frame pages share one.
 
+Decoding is independent of the output codec. On macOS, H.264 inputs with at least
+1920 × 1080 pixels at probe time try FFmpeg's VideoToolbox device. Other inputs use
+the software decoder by default. Set `VIGNETTE_HW_DECODE=off` to disable device
+decoding, or `auto` to try H.264 hardware decoding at any size through VideoToolbox,
+D3D11VA on Windows or VAAPI on Linux. FFmpeg negotiates the pixel format. The
+player maps readable hardware frames or transfers them to memory and can fall back
+to software if the device fails. Use `transfer` to skip direct mapping for comparison.
+
 Testing: `cargo test -p vignette-native` (property tests, GPU tests and the randomized engine race
 test; `PROPTEST_CASES=3000` for a soak), the fuzz targets in `crates/vignette-target/fuzz`
 (`cargo +nightly fuzz run sse_stream`), and `node scripts/native-bench.mjs <executable>` for

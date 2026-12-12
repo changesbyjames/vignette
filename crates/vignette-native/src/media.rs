@@ -15,6 +15,8 @@ use ffmpeg_next as ffmpeg;
 use crate::plugin::{PluginError, SourceContext};
 use crate::video::{CpuFrame, VideoFrame, VideoOutput, YuvMatrix};
 
+mod decode;
+
 /// File sound is pushed this far ahead of its picture, for the mixer's prebuffer and block.
 const AUDIO_LEAD: Duration = Duration::from_millis(70);
 /// How long a live input waits before reconnecting.
@@ -142,7 +144,7 @@ enum Played {
 
 struct VideoDecoding {
     index: usize,
-    decoder: ffmpeg::decoder::Video,
+    decoder: decode::Decoder,
     scaler: Option<ffmpeg::software::scaling::Context>,
     time_base: f64,
 }
@@ -212,8 +214,7 @@ fn play(
     let video = if with_video {
         match input.streams().best(ffmpeg::media::Type::Video) {
             Some(stream) => {
-                let decoder =
-                    ffmpeg::codec::context::Context::from_parameters(stream.parameters())?.decoder().video()?;
+                let decoder = decode::Decoder::open(stream.parameters())?;
                 Some(VideoDecoding {
                     index: stream.index(),
                     decoder,
@@ -489,7 +490,7 @@ fn wait_until(due: Instant, control: &Receiver<Control>) -> Option<Control> {
 fn present_picture(output: &VideoOutput, video: &mut VideoDecoding, decoded: ffmpeg::frame::Video) {
     use ffmpeg::format::Pixel;
     match decoded.format() {
-        Pixel::YUV420P | Pixel::YUVJ420P => {
+        Pixel::YUV420P | Pixel::YUVJ420P | Pixel::NV12 => {
             let full_range = decoded.format() == Pixel::YUVJ420P || decoded.color_range() == ffmpeg::color::Range::JPEG;
             output.present_decoded(matrix(&decoded), full_range, decoded);
         }

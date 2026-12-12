@@ -75,11 +75,17 @@ struct YuvView<'a> {
     height: u32,
     planes: [&'a [u8]; 3],
     strides: [u32; 3],
+    /// NV12 stores both chroma components in the second plane.
+    interleaved: bool,
     matrix: YuvMatrix,
     full_range: bool,
 }
 
 impl YuvView<'_> {
+    fn plane_count(&self) -> usize {
+        if self.interleaved { 2 } else { 3 }
+    }
+
     /// Each plane's size in samples.
     fn plane_sizes(&self) -> [(u32, u32); 3] {
         let chroma = (self.width.div_ceil(2), self.height.div_ceil(2));
@@ -90,11 +96,10 @@ impl YuvView<'_> {
     fn is_complete(&self) -> bool {
         self.width > 0
             && self.height > 0
-            && self.plane_sizes().iter().zip(&self.planes).zip(&self.strides).all(
-                |(((width, height), plane), stride)| {
-                    *stride >= *width && (*stride as usize) * (*height as usize) <= plane.len()
-                },
-            )
+            && self.plane_sizes().into_iter().take(self.plane_count()).enumerate().all(|(i, (width, height))| {
+                let bytes = if self.interleaved && i == 1 { 2 } else { 1 };
+                self.strides[i] >= width * bytes && self.strides[i] as usize * height as usize <= self.planes[i].len()
+            })
     }
 }
 
@@ -134,7 +139,7 @@ pub(crate) enum Surface {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RingKey {
     Rgba(u32, u32, wgpu::TextureFormat),
-    Yuv(u32, u32),
+    Yuv(u32, u32, bool),
 }
 
 /// How many surfaces a source cycles through: the compositor may still draw the previous one or
@@ -229,26 +234,24 @@ impl VideoSlot {
                 height,
                 planes: yuv.planes.each_ref().map(Vec::as_slice),
                 strides: yuv.strides,
+                interleaved: false,
                 matrix: yuv.matrix,
                 full_range: yuv.full_range,
             }),
             UploadFrame::Decoded { picture, matrix, full_range } => {
-                if picture.planes() < 3 {
+                let interleaved = picture.format() == ffmpeg_next::format::Pixel::NV12;
+                let count = if interleaved { 2 } else { 3 };
+                if picture.planes() < count {
                     return None;
                 }
                 // FFmpeg uses signed linesizes. Reject negative strides before requesting data slices.
                 let mut strides = [0; 3];
-                for (index, stride) in strides.iter_mut().enumerate() {
+                let mut planes = [&[][..]; 3];
+                for (index, stride) in strides.iter_mut().take(count).enumerate() {
                     *stride = i32::try_from(picture.stride(index)).ok()? as u32;
+                    planes[index] = picture.data(index);
                 }
-                self.upload_yuv(YuvView {
-                    width,
-                    height,
-                    strides,
-                    planes: std::array::from_fn(|i| picture.data(i)),
-                    matrix,
-                    full_range,
-                })
+                self.upload_yuv(YuvView { width, height, strides, planes, interleaved, matrix, full_range })
             }
         }
     }
@@ -274,23 +277,34 @@ impl VideoSlot {
             return None;
         }
         let sizes = yuv.plane_sizes();
-        let surface = self.ring.lock().expect("ring").take(RingKey::Yuv(yuv.width, yuv.height), || {
+        let key = RingKey::Yuv(yuv.width, yuv.height, yuv.interleaved);
+        let surface = self.ring.lock().expect("ring").take(key, || {
             let plane = |(width, height): (u32, u32)| self.texture(width, height, wgpu::TextureFormat::R8Unorm);
+            // The shader shares a layout across both formats. Bind the same texture twice for
+            // NV12, without allocating, uploading or sampling a separate Cr plane.
+            let (cb, cr) = if yuv.interleaved {
+                let uv = self.texture(sizes[1].0, sizes[1].1, wgpu::TextureFormat::Rg8Unorm);
+                (uv.clone(), uv)
+            } else {
+                (plane(sizes[1]), plane(sizes[2]))
+            };
             Surface::Yuv {
-                planes: [plane(sizes[0]), plane(sizes[1]), plane(sizes[2])],
+                planes: [plane(sizes[0]), cb, cr],
                 conversion: self.gpu.device.create_buffer(&wgpu::BufferDescriptor {
                     label: Some("source conversion"),
-                    size: std::mem::size_of::<[[f32; 4]; 3]>() as u64,
+                    size: std::mem::size_of::<[[f32; 4]; 4]>() as u64,
                     usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                     mapped_at_creation: false,
                 }),
             }
         });
         let Surface::Yuv { planes, conversion: buffer } = &surface else { return None };
-        for ((texture, size), (data, stride)) in planes.iter().zip(sizes).zip(yuv.planes.iter().zip(yuv.strides)) {
-            self.write(texture, data, stride, size);
+        for (i, (texture, size)) in planes.iter().zip(sizes).take(yuv.plane_count()).enumerate() {
+            self.write(texture, yuv.planes[i], yuv.strides[i], size);
         }
-        self.gpu.queue.write_buffer(buffer, 0, bytemuck::cast_slice(&conversion(yuv.matrix, yuv.full_range)));
+        let [r, g, b] = conversion(yuv.matrix, yuv.full_range);
+        let layout = [f32::from(yuv.interleaved), 0.0, 0.0, 0.0];
+        self.gpu.queue.write_buffer(buffer, 0, bytemuck::cast_slice(&[r, g, b, layout]));
         Some(surface)
     }
 
