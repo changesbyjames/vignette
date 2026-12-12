@@ -144,6 +144,7 @@ pub(super) async fn follow(
     use futures_util::StreamExt;
 
     // No read timeout: a stream may be quiet for as long as the show does not change.
+    crate::tls::install_default_provider();
     let client = reqwest::Client::builder()
         .connect_timeout(std::time::Duration::from_secs(10))
         .build()

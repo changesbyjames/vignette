@@ -42,7 +42,7 @@ tokio-tungstenite.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true
 url.workspace = true
-vignette-target = { workspace = true, default-features = false }
+vignette-target = { workspace = true, default-features = false, features = ["tls"] }
 
 [dev-dependencies]
 proptest = "1"

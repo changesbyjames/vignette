@@ -167,6 +167,7 @@ impl ObsClient {
             .into_client_request()
             .map_err(|error| ObsError::connection(format!("Invalid OBS URL '{url}': {error}")))?;
         request.headers_mut().insert("Sec-WebSocket-Protocol", HeaderValue::from_static("obswebsocket.json"));
+        vignette_target::tls::install_default_provider();
         let (socket, _) =
             tokio_tungstenite::connect_async(request).await.map_err(|error| ObsError::connection(error.to_string()))?;
         let (mut sink, mut source) = socket.split();

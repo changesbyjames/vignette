@@ -12,9 +12,11 @@ categories = ["multimedia"]
 [features]
 default = ["sse", "websocket-stream"]
 ## Read streams over server-sent events (`http:` and `https:` URLs).
-sse = ["dep:reqwest"]
+sse = ["dep:reqwest", "tls"]
 ## Read streams over WebSockets (`ws:` and `wss:` URLs).
-websocket-stream = ["dep:tokio-tungstenite"]
+websocket-stream = ["dep:tokio-tungstenite", "tls"]
+## rustls on `ring`, and `tls::install_default_provider`, for crates that build their own TLS clients.
+tls = ["dep:rustls"]
 
 [dependencies]
 base64.workspace = true
@@ -24,6 +26,7 @@ indexmap.workspace = true
 jsonschema = { version = "0.64", default-features = false }
 regress.workspace = true
 reqwest = { workspace = true, optional = true }
+rustls = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
