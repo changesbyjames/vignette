@@ -429,10 +429,9 @@ async fn report_control(runtime: Arc<NativeRuntime>, human: bool) {
         let _ = stdout.flush().await;
     };
     write(hello).await;
-    // Each layer's status comes through one channel, from a task per layer.
-    let (statuses, mut statuses_rx) = tokio::sync::mpsc::unbounded_channel::<(String, TargetStatus)>();
-    let mut forwarders: std::collections::HashMap<String, tokio::task::JoinHandle<()>> =
-        std::collections::HashMap::new();
+    // Watch the current receivers directly. A queued status tagged only with a layer ID
+    // could otherwise outlive that layer and describe its replacement.
+    let mut watching: Vec<crate::LayerWatch> = Vec::new();
     let mut last_lines: std::collections::HashMap<String, String> = std::collections::HashMap::new();
     layers.mark_changed();
     outputs.mark_changed();
@@ -446,28 +445,25 @@ async fn report_control(runtime: Arc<NativeRuntime>, human: bool) {
                     layers_open = false;
                     continue;
                 }
-                let current = layers.borrow_and_update().clone();
-                // A layer dropped says nothing more; one re-added under its ID starts afresh.
-                forwarders.retain(|id, task| {
-                    let kept = current.iter().any(|layer| &layer.id == id && !task.is_finished());
-                    if !kept { task.abort(); }
-                    kept
-                });
-                for layer in current {
-                    if forwarders.contains_key(&layer.id) {
-                        continue;
+                let current = layers.borrow_and_update();
+                // A remove and re-add can coalesce into one watch change with the same ID.
+                watching.retain(|old| current.iter().any(|new| old.status.same_channel(&new.status)));
+                last_lines.retain(|id, _| watching.iter().any(|layer| &layer.id == id));
+                for layer in current.iter() {
+                    if !watching.iter().any(|old| old.status.same_channel(&layer.status)) {
+                        let mut layer = layer.clone();
+                        layer.status.mark_changed();
+                        watching.push(layer);
                     }
-                    let (id, mut status, statuses) = (layer.id.clone(), layer.status, statuses.clone());
-                    forwarders.insert(layer.id, tokio::spawn(async move {
-                        status.mark_changed();
-                        while status.changed().await.is_ok() {
-                            let current = status.borrow_and_update().clone();
-                            if statuses.send((id.clone(), current)).is_err() { return; }
-                        }
-                    }));
                 }
             }
-            Some((id, status)) = statuses_rx.recv() => {
+            (index, open) = next_status(&mut watching), if !watching.is_empty() => {
+                if !open {
+                    watching.swap_remove(index);
+                    continue;
+                }
+                let id = watching[index].id.clone();
+                let status = watching[index].status.borrow_and_update().clone();
                 let label = if id.is_empty() { "native".to_owned() } else { format!("native/{id}") };
                 let line = status.describe_as(&label);
                 if human && last_lines.get(&id) != Some(&line) {
@@ -491,15 +487,19 @@ async fn report_control(runtime: Arc<NativeRuntime>, human: bool) {
             }
             else => break,
         }
-        if !layers_open && !outputs_open && !stats_open && forwarders.values().all(|task| task.is_finished()) {
-            // Write what the last forwarders sent, then stop.
-            while let Ok((id, status)) = statuses_rx.try_recv() {
-                let layer = (!id.is_empty()).then_some(id);
-                write(Outbound::Status { status, layer }).await;
-            }
-            break;
-        }
     }
+}
+
+// changed() is cancel safe. Poll only until one receiver is ready so the other watches
+// keep their unread changes, including each kernel's last (disposed) status.
+async fn next_status(layers: &mut [crate::LayerWatch]) -> (usize, bool) {
+    use futures_util::stream::{FuturesUnordered, StreamExt};
+    let mut changes: FuturesUnordered<_> = layers
+        .iter_mut()
+        .enumerate()
+        .map(|(index, layer)| async move { (index, layer.status.changed().await.is_ok()) })
+        .collect();
+    changes.next().await.expect("at least one layer")
 }
 
 /// Writes the human status line to stderr and, with `--status-json`, the JSON line to stdout,
