@@ -22,7 +22,10 @@ export interface TargetRevision {
   readonly settled?: number;
 }
 
-/** Progress of the asset stage that follows each setup. `failed` lists asset names. */
+/**
+ * Progress of the asset stage that follows each setup, or of the refresh after a setup that
+ * changed only its assets. `failed` lists asset names.
+ */
 export interface TargetAssetProgress {
   readonly done: number;
   readonly total: number;

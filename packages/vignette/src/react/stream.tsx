@@ -17,7 +17,7 @@ import { createPortal } from "react-dom";
 import type { Item, Snapshot } from "../core/snapshot.js";
 import type { StreamMessage } from "../stream/messages.js";
 import type { StreamTransport } from "../stream/transport.js";
-import { revokeRemovedAssets } from "./assets.js";
+import { revokeRemovedAssets, usePreloadedAssets } from "./assets.js";
 import { createStreamClient } from "./client.js";
 import {
   AppearanceContext,
@@ -128,6 +128,9 @@ export function Stream({
 
   const read = () => client.state.snapshot;
   const snapshot = useSyncExternalStore(client.subscribe, read, read);
+  const readSetup = () => client.state.setup;
+  const setup = useSyncExternalStore(client.subscribe, readSetup, readSetup);
+  usePreloadedAssets(setup);
   const sourceMap = useMemo(
     () => new Map((snapshot?.sources ?? []).map((entry) => [entry.id, entry])),
     [snapshot],

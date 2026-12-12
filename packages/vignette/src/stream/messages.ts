@@ -16,8 +16,9 @@ export type Serve = z.output<typeof ServeSchema>;
 
 /**
  * First message of every stream, and replayed to late subscribers: the show's identity, its asset
- * manifest and where things are served. It is fixed for the life of a show, so a host may save it
- * once. A setup from an older composer that still lists `kinds` decodes; the list is dropped.
+ * manifest and where things are served. Only the manifest may change for the same show: targets
+ * then download what is new and keep every source, while another `id`, `canvas` or `serve` is a
+ * new stream. A host may save it and send it again only when it differs. A setup from an older composer that still lists `kinds` decodes; the list is dropped.
  */
 export const SetupMessageSchema = z
   .object({

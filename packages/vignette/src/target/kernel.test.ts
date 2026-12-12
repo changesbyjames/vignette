@@ -452,7 +452,7 @@ describe("createTarget", () => {
     await target.dispose();
   });
 
-  it("evicts assets missing from a new setup and releases everything on dispose", async () => {
+  it("evicts assets missing from a new setup once the next revision is applied", async () => {
     const { store, released } = memoryStore();
     const target = createTarget({
       kind: "test",
@@ -464,8 +464,77 @@ describe("createTarget", () => {
     target.apply(update(1, []));
     await target.settled(1);
     target.apply(setup([]));
+    expect(released).toEqual([]);
+    target.apply(update(2, []));
     await waitFor(() => released.length === 1);
     expect(released).toEqual(["memory:logo.png"]);
+    await target.dispose();
+  });
+
+  it("keeps every handle when only the assets change, and applies once the new ones are stored", async () => {
+    const frameBytes = new TextEncoder().encode("frame bytes");
+    const frame: AssetEntry = {
+      name: "frame.png",
+      hash: `sha256-${createHash("sha256").update(frameBytes).digest("base64")}`,
+    };
+    const download = deferred<Uint8Array>();
+    const { store, released } = memoryStore();
+    const created: string[] = [];
+    const disposed: string[] = [];
+    const applied: AppliedRender[] = [];
+    const target = createTarget<RecordingHandle>({
+      kind: "test",
+      sources: [
+        {
+          kind: "test",
+          async create(next, context) {
+            created.push(next.id);
+            const handle = await recordingPlugin.create(next, context);
+            return {
+              ...handle,
+              dispose() {
+                disposed.push(next.id);
+              },
+            };
+          },
+        },
+      ],
+      assets: store,
+      fetchAsset: (entry) =>
+        entry.name === frame.name ? download.promise : Promise.resolve(logoBytes),
+      update(snapshot: Snapshot, handles) {
+        applied.push({
+          revision: snapshot.revision,
+          locations: [...handles.values()].map((handle) => handle.location),
+        });
+      },
+    });
+    target.apply(setup([logo]));
+    target.apply(update(1, [source("a", "logo.png")]));
+    await waitFor(() => target.status.sources.a === "live" && target.status.phase === "settled");
+
+    // The show is given a frame: the same stream, with one more asset.
+    target.apply(setup([logo, frame]));
+    target.apply(update(2, [source("a", "logo.png"), source("b", "frame.png")]));
+    await waitFor(() => target.status.assets?.total === 2);
+    expect(target.status.revision.settled).toBe(1);
+    expect(created).toEqual(["a"]);
+
+    download.resolve(frameBytes);
+    await waitFor(() => target.status.sources.b === "live" && target.status.phase === "settled");
+    expect(created).toEqual(["a", "b"]);
+    expect(disposed).toEqual([]);
+    expect(applied.at(-1)).toEqual({
+      revision: 2,
+      locations: ["memory:logo.png", "memory:frame.png"],
+    });
+
+    // The logo is dropped: kept until the revision without it is applied, then released.
+    target.apply(setup([frame]));
+    target.apply(update(3, [source("b", "frame.png")]));
+    await waitFor(() => released.length === 1);
+    expect(released).toEqual(["memory:logo.png"]);
+    expect(disposed).toEqual(["a"]);
     await target.dispose();
   });
 });
