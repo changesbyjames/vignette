@@ -154,7 +154,10 @@ pub struct Chromium {
 
 /// Loads and initializes CEF. Call it on the main thread, first thing.
 pub fn start(gpu: Gpu, dir: &Path) -> Result<(WebHost, Chromium), WebError> {
-    load_framework()?;
+    #[cfg(target_os = "macos")]
+    let bundle = Bundle::locate()?;
+    #[cfg(target_os = "macos")]
+    bundle.load_framework()?;
     let _ = cef::api_hash(cef::sys::CEF_API_VERSION_LAST, 0);
     let args = cef::args::Args::new();
     let mut app = AppBuilder::build();
@@ -176,8 +179,19 @@ pub fn start(gpu: Gpu, dir: &Path) -> Result<(WebHost, Chromium), WebError> {
         ..Default::default()
     };
     // Chromium's other processes run the helper, so they never reach the command line's parser.
+    #[cfg(target_os = "macos")]
+    let helper = bundle.helper()?;
+    #[cfg(not(target_os = "macos"))]
     let helper = helper_path()?;
     settings.browser_subprocess_path = helper.to_string_lossy().as_ref().into();
+    #[cfg(target_os = "macos")]
+    {
+        // CEF otherwise takes the outermost `.app` in the executable's path as the main bundle and
+        // looks for its framework there, which fails a CHECK in `cef_initialize` when this bundle
+        // sits inside another app's. It passes both on to its other processes.
+        settings.main_bundle_path = bundle.app.to_string_lossy().as_ref().into();
+        settings.framework_dir_path = bundle.framework.to_string_lossy().as_ref().into();
+    }
     if cef::initialize(Some(args.as_main_args()), Some(&settings), Some(&mut app), std::ptr::null_mut()) != 1 {
         return Err(WebError::Failed("CefInitialize returned false".into()));
     }
@@ -196,15 +210,54 @@ pub fn start(gpu: Gpu, dir: &Path) -> Result<(WebHost, Chromium), WebError> {
     ))
 }
 
-/// The helper Chromium runs its other processes with. On macOS, the bundle's base helper app,
-/// named for the bundle's main executable (CEF would otherwise name it for this one, which differs
-/// for the other executables in the bundle); Chromium finds its GPU, renderer and other variants
-/// beside it. Elsewhere, `vignette-native-helper` beside the executable.
+/// The helper Chromium runs its other processes with: `vignette-native-helper` beside the
+/// executable. (On macOS, [`Bundle::helper`].)
+#[cfg(not(target_os = "macos"))]
 fn helper_path() -> Result<PathBuf, WebError> {
     let exe = std::env::current_exe().map_err(|error| WebError::Failed(error.to_string()))?;
-    #[cfg(target_os = "macos")]
-    {
-        let frameworks = exe.parent().unwrap_or(Path::new(".")).join("../Frameworks");
+    let helper = exe.with_file_name(format!("vignette-native-helper{}", std::env::consts::EXE_SUFFIX));
+    if helper.is_file() { Ok(helper) } else { Err(WebError::NotBundled(helper)) }
+}
+
+/// The app bundle this executable runs from, `<app>/Contents/MacOS/<executable>`, and CEF's
+/// framework in it.
+#[cfg(target_os = "macos")]
+struct Bundle {
+    app: PathBuf,
+    framework: PathBuf,
+}
+
+#[cfg(target_os = "macos")]
+impl Bundle {
+    fn locate() -> Result<Self, WebError> {
+        let exe = std::env::current_exe()
+            .and_then(|exe| exe.canonicalize())
+            .map_err(|error| WebError::Failed(error.to_string()))?;
+        let app = exe.ancestors().nth(3).unwrap_or(Path::new("/")).to_path_buf();
+        let framework = app.join("Contents/Frameworks/Chromium Embedded Framework.framework");
+        if !framework.is_dir() {
+            return Err(WebError::NotBundled(framework));
+        }
+        Ok(Self { app, framework })
+    }
+
+    fn load_framework(&self) -> Result<(), WebError> {
+        let library = self.framework.join("Chromium Embedded Framework");
+        use std::os::unix::ffi::OsStrExt as _;
+        let path = std::ffi::CString::new(library.as_os_str().as_bytes())
+            .map_err(|error| WebError::Failed(error.to_string()))?;
+        // SAFETY: a NUL-terminated path that outlives the call.
+        if cef::load_library(Some(unsafe { &*path.as_ptr().cast() })) != 1 {
+            return Err(WebError::Failed(format!("could not load {}", library.display())));
+        }
+        Ok(())
+    }
+
+    /// The bundle's base helper app, named for the bundle's main executable (CEF would otherwise
+    /// name it for this one, which differs for the other executables in the bundle); Chromium
+    /// finds its GPU, renderer and other variants beside it.
+    fn helper(&self) -> Result<PathBuf, WebError> {
+        let frameworks = self.app.join("Contents/Frameworks");
         let helper = std::fs::read_dir(&frameworks).ok().and_then(|entries| {
             entries.flatten().find_map(|entry| {
                 let name = entry.file_name().to_string_lossy().into_owned();
@@ -214,34 +267,6 @@ fn helper_path() -> Result<PathBuf, WebError> {
         });
         helper.filter(|helper| helper.is_file()).ok_or(WebError::NotBundled(frameworks.join("<name> Helper.app")))
     }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let helper = exe.with_file_name(format!("vignette-native-helper{}", std::env::consts::EXE_SUFFIX));
-        if helper.is_file() { Ok(helper) } else { Err(WebError::NotBundled(helper)) }
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn load_framework() -> Result<(), WebError> {
-    let exe = std::env::current_exe().map_err(|error| WebError::Failed(error.to_string()))?;
-    let framework = exe
-        .parent()
-        .unwrap_or(Path::new("."))
-        .join("../Frameworks/Chromium Embedded Framework.framework/Chromium Embedded Framework");
-    let framework = framework.canonicalize().map_err(|_| WebError::NotBundled(framework.clone()))?;
-    use std::os::unix::ffi::OsStrExt as _;
-    let path = std::ffi::CString::new(framework.as_os_str().as_bytes())
-        .map_err(|error| WebError::Failed(error.to_string()))?;
-    // SAFETY: a NUL-terminated path that outlives the call.
-    if cef::load_library(Some(unsafe { &*path.as_ptr().cast() })) != 1 {
-        return Err(WebError::Failed(format!("could not load {}", framework.display())));
-    }
-    Ok(())
-}
-
-#[cfg(not(target_os = "macos"))]
-fn load_framework() -> Result<(), WebError> {
-    Ok(())
 }
 
 /// CEF may keep delivering paints for a hidden page playing audio. The render and load
