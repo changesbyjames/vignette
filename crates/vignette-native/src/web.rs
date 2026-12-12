@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 use std::time::Duration;
 
@@ -63,7 +63,7 @@ pub struct PageOptions {
 }
 
 enum Command {
-    Open(u64, PageOptions),
+    Open(u64, PageOptions, Arc<AtomicBool>),
     Navigate(u64, String),
     Resize(u64, u32, u32),
     Visible(u64, bool),
@@ -76,20 +76,28 @@ enum Command {
 #[derive(Debug, Clone)]
 pub struct WebHost {
     commands: Sender<Command>,
+    waiting: Arc<AtomicBool>,
     next: Arc<AtomicU64>,
 }
 
 impl WebHost {
+    fn send(&self, command: Command) {
+        if self.commands.send(command).is_ok() {
+            self.waiting.store(true, Ordering::Release);
+        }
+    }
+
     /// Opens a page; it closes when the returned [`Page`] is dropped.
     pub fn open(&self, options: PageOptions) -> Page {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
-        let _ = self.commands.send(Command::Open(id, options));
-        Page { id, host: self.clone() }
+        let retired = Arc::new(AtomicBool::new(false));
+        self.send(Command::Open(id, options, Arc::clone(&retired)));
+        Page { id, host: self.clone(), retired }
     }
 
     /// Closes every page and ends [`Chromium::run`].
     pub fn shutdown(&self) {
-        let _ = self.commands.send(Command::Shutdown);
+        self.send(Command::Shutdown);
     }
 }
 
@@ -98,39 +106,43 @@ impl WebHost {
 pub struct Page {
     id: u64,
     host: WebHost,
+    retired: Arc<AtomicBool>,
 }
 
 impl Page {
     /// Loads another URL.
     pub fn navigate(&self, url: &str) {
-        let _ = self.host.commands.send(Command::Navigate(self.id, url.to_owned()));
+        self.host.send(Command::Navigate(self.id, url.to_owned()));
     }
 
     /// Changes the viewport.
     pub fn resize(&self, width: u32, height: u32) {
-        let _ = self.host.commands.send(Command::Resize(self.id, width, height));
+        self.host.send(Command::Resize(self.id, width, height));
     }
 
     /// Pauses painting without navigating away or losing the page's state.
     pub(crate) fn set_visible(&self, visible: bool) {
-        let _ = self.host.commands.send(Command::Visible(self.id, visible));
+        self.host.send(Command::Visible(self.id, visible));
     }
 
     /// Runs JavaScript in the page's main frame.
     pub fn run_script(&self, code: &str) {
-        let _ = self.host.commands.send(Command::Script(self.id, code.to_owned()));
+        self.host.send(Command::Script(self.id, code.to_owned()));
     }
 }
 
 impl Drop for Page {
     fn drop(&mut self) {
-        let _ = self.host.commands.send(Command::Close(self.id));
+        // A busy CEF pump may not have returned to its command reader yet.
+        self.retired.store(true, Ordering::Release);
+        self.host.send(Command::Close(self.id));
     }
 }
 
 /// Chromium, initialized on the main thread, waiting to [run](Self::run) there.
 pub struct Chromium {
     commands: Receiver<Command>,
+    waiting: Arc<AtomicBool>,
     gpu: Gpu,
     pages: HashMap<u64, Open>,
     open_count: Rc<Cell<usize>>,
@@ -167,10 +179,12 @@ pub fn start(gpu: Gpu, dir: &Path) -> Result<(WebHost, Chromium), WebError> {
         return Err(WebError::Failed("CefInitialize returned false".into()));
     }
     let (commands, receiver) = std::sync::mpsc::channel();
+    let waiting = Arc::new(AtomicBool::new(false));
     Ok((
-        WebHost { commands, next: Arc::new(AtomicU64::new(1)) },
+        WebHost { commands, waiting: Arc::clone(&waiting), next: Arc::new(AtomicU64::new(1)) },
         Chromium {
             commands: receiver,
+            waiting,
             gpu,
             pages: HashMap::new(),
             open_count: Rc::new(Cell::new(0)),
@@ -240,6 +254,7 @@ enum Painting {
 
 struct Open {
     browser: Browser,
+    deferred: Rc<Cell<bool>>,
     painting: Rc<Cell<Painting>>,
     size: Rc<Cell<(i32, i32)>>,
 }
@@ -259,10 +274,12 @@ impl Chromium {
     /// main-thread loop, such as the preview's.
     pub fn step(&mut self) -> bool {
         cef::do_message_loop_work();
+        // Clear before draining, so a command arriving during the drain can wake the next pump.
+        let interrupted = self.waiting.swap(false, Ordering::AcqRel);
         loop {
             match self.commands.try_recv() {
-                Ok(Command::Open(id, options)) if !self.shutting_down => {
-                    if let Some(open) = self.open(&options) {
+                Ok(Command::Open(id, options, retired)) if !self.shutting_down && !retired.load(Ordering::Acquire) => {
+                    if let Some(open) = self.open(&options, retired) {
                         self.pages.insert(id, open);
                     }
                 }
@@ -320,6 +337,17 @@ impl Chromium {
                 Err(TryRecvError::Empty) => break,
             }
         }
+        if interrupted {
+            // A skipped frame might have been the only paint for a static page.
+            for open in self.pages.values() {
+                if open.deferred.replace(false)
+                    && open.painting.get() != Painting::Hidden
+                    && let Some(host) = open.browser.host()
+                {
+                    host.invalidate(PaintElementType::default());
+                }
+            }
+        }
         !(self.shutting_down && self.open_count.get() == 0)
     }
 
@@ -332,18 +360,23 @@ impl Chromium {
         cef::shutdown();
     }
 
-    fn open(&self, options: &PageOptions) -> Option<Open> {
+    fn open(&self, options: &PageOptions, retired: Arc<AtomicBool>) -> Option<Open> {
         let open_count = &self.open_count;
         let size = Rc::new(Cell::new((options.width.max(1) as i32, options.height.max(1) as i32)));
         let painting = Rc::new(Cell::new(Painting::Visible));
         let load = LoadHandlerBuilder::new(Rc::clone(&painting));
+        let deferred = Rc::new(Cell::new(false));
         let render = RenderHandlerBuilder::build(Paint {
+            waiting: Arc::clone(&self.waiting),
+            deferred: Rc::clone(&deferred),
+            retired: Arc::clone(&retired),
             painting: Rc::clone(&painting),
             size: Rc::clone(&size),
             video: options.video.clone(),
             gpu: self.gpu.clone(),
         });
         let audio = AudioHandlerBuilder::build(Sound {
+            retired,
             audio: options.audio.clone(),
             channels: Rc::new(Cell::new(2)),
             rate: Rc::new(Cell::new(crate::audio::SAMPLE_RATE)),
@@ -365,7 +398,7 @@ impl Chromium {
             None,
         )?;
         open_count.set(open_count.get() + 1);
-        Some(Open { browser, size, painting })
+        Some(Open { browser, size, painting, deferred })
     }
 }
 
@@ -444,6 +477,9 @@ wrap_load_handler! {
 
 #[derive(Clone)]
 struct Paint {
+    waiting: Arc<AtomicBool>,
+    retired: Arc<AtomicBool>,
+    deferred: Rc<Cell<bool>>,
     painting: Rc<Cell<Painting>>,
     size: Rc<Cell<(i32, i32)>>,
     video: VideoOutput,
@@ -452,10 +488,23 @@ struct Paint {
 
 impl Paint {
     fn enabled(&self) -> bool {
-        matches!(self.painting.get(), Painting::Visible | Painting::Refresh)
+        if self.retired.load(Ordering::Acquire) || !matches!(self.painting.get(), Painting::Visible | Painting::Refresh)
+        {
+            return false;
+        }
+        // Import waits for the GPU before returning CEF's surface. Under load a continuous
+        // stream of such waits can prevent do_message_loop_work from ever returning.
+        if self.waiting.load(Ordering::Acquire) {
+            self.deferred.set(true);
+            return false;
+        }
+        true
     }
 
     fn present(&self, browser: Option<&mut Browser>, frame: VideoFrame) {
+        if self.retired.load(Ordering::Acquire) {
+            return;
+        }
         self.video.present(frame);
         if self.painting.get() == Painting::Refresh
             && let Some(host) = browser.and_then(|browser| browser.host())
@@ -543,6 +592,7 @@ impl RenderHandlerBuilder {
 
 #[derive(Clone)]
 struct Sound {
+    retired: Arc<AtomicBool>,
     audio: AudioOutput,
     channels: Rc<Cell<usize>>,
     rate: Rc<Cell<u32>>,
@@ -570,7 +620,7 @@ wrap_audio_handler! {
         }
 
         fn on_audio_stream_packet(&self, _browser: Option<&mut Browser>, data: *mut *const f32, frames: ::std::os::raw::c_int, _pts: i64) {
-            if data.is_null() || frames <= 0 {
+            if self.sound.retired.load(Ordering::Acquire) || data.is_null() || frames <= 0 {
                 return;
             }
             let channels = self.sound.channels.get();
