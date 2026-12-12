@@ -38,14 +38,18 @@ impl PageSource {
             PluginError::new("WEB_UNAVAILABLE: Chromium is not running; run vignette-native from its app bundle.")
         })?;
         let (width, height) = viewport(&self.size);
-        self.page = Some(web.open(PageOptions {
+        let page = web.open(PageOptions {
             url: self.url.clone(),
             width,
             height,
             frame_rate: frame_rate(self.context.canvas()).round() as u32,
             video: self.context.video().clone(),
             audio: self.context.audio().clone(),
-        }));
+        });
+        if !self.shown {
+            page.set_visible(false);
+        }
+        self.page = Some(page);
         Ok(())
     }
 
@@ -58,6 +62,10 @@ impl PageSource {
     fn navigate(&mut self, url: String) {
         if url != self.url {
             if let Some(page) = &self.page {
+                if !self.shown {
+                    // Never flash the old document if shown before the new one has painted.
+                    self.context.video().clear();
+                }
                 page.navigate(&url);
             }
             self.url = url;
@@ -75,9 +83,14 @@ impl PageSource {
     }
 
     fn shown(&mut self, shown: bool) {
+        let changed = self.shown != shown;
         self.shown = shown;
         if self.shutdown_when_hidden && !shown {
             self.close();
+        } else if let Some(page) = &self.page {
+            if changed {
+                page.set_visible(shown);
+            }
         } else if let Err(error) = self.ensure_open() {
             tracing::warn!("source '{}': {error}", self.context.id());
         }

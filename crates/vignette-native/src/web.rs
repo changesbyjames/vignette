@@ -19,10 +19,10 @@ use std::time::Duration;
 
 use cef::{
     App, AudioHandler, AudioParameters, Browser, BrowserSettings, Client, CommandLine, ImplApp, ImplAudioHandler,
-    ImplBrowser, ImplBrowserHost, ImplClient, ImplCommandLine, ImplFrame, ImplLifeSpanHandler, ImplRenderHandler,
-    LifeSpanHandler, PaintElementType, RenderHandler, ScreenInfo, WindowInfo, WrapApp, WrapAudioHandler, WrapClient,
-    WrapLifeSpanHandler, WrapRenderHandler, wrap_app, wrap_audio_handler, wrap_client, wrap_life_span_handler,
-    wrap_render_handler,
+    ImplBrowser, ImplBrowserHost, ImplClient, ImplCommandLine, ImplFrame, ImplLifeSpanHandler, ImplLoadHandler,
+    ImplRenderHandler, LifeSpanHandler, LoadHandler, PaintElementType, RenderHandler, ScreenInfo, WindowInfo, WrapApp,
+    WrapAudioHandler, WrapClient, WrapLifeSpanHandler, WrapLoadHandler, WrapRenderHandler, wrap_app,
+    wrap_audio_handler, wrap_client, wrap_life_span_handler, wrap_load_handler, wrap_render_handler,
 };
 
 use cef::rc::Rc as _;
@@ -66,6 +66,7 @@ enum Command {
     Open(u64, PageOptions),
     Navigate(u64, String),
     Resize(u64, u32, u32),
+    Visible(u64, bool),
     Script(u64, String),
     Close(u64),
     Shutdown,
@@ -108,6 +109,11 @@ impl Page {
     /// Changes the viewport.
     pub fn resize(&self, width: u32, height: u32) {
         let _ = self.host.commands.send(Command::Resize(self.id, width, height));
+    }
+
+    /// Pauses painting without navigating away or losing the page's state.
+    pub(crate) fn set_visible(&self, visible: bool) {
+        let _ = self.host.commands.send(Command::Visible(self.id, visible));
     }
 
     /// Runs JavaScript in the page's main frame.
@@ -221,8 +227,20 @@ fn load_framework() -> Result<(), WebError> {
     Ok(())
 }
 
+/// CEF may keep delivering paints for a hidden page playing audio. The render and load
+/// callbacks run on the UI thread together with the commands below.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Painting {
+    Visible,
+    Hidden,
+    /// Capture the new document once, replacing the old picture before the next reveal.
+    Refresh,
+    Closed,
+}
+
 struct Open {
     browser: Browser,
+    painting: Rc<Cell<Painting>>,
     size: Rc<Cell<(i32, i32)>>,
 }
 
@@ -262,6 +280,18 @@ impl Chromium {
                         }
                     }
                 }
+                Ok(Command::Visible(id, visible)) => {
+                    if let Some(open) = self.pages.get(&id)
+                        && let Some(host) = open.browser.host()
+                    {
+                        open.painting.set(if visible { Painting::Visible } else { Painting::Hidden });
+                        host.was_hidden(i32::from(!visible));
+                        if visible {
+                            // A static page may have changed while Chromium was not painting it.
+                            host.invalidate(PaintElementType::default());
+                        }
+                    }
+                }
                 Ok(Command::Script(id, code)) => {
                     if let Some(frame) = self.pages.get(&id).and_then(|open| open.browser.main_frame()) {
                         frame.execute_java_script(Some(&code.as_str().into()), None, 0);
@@ -271,6 +301,7 @@ impl Chromium {
                     if let Some(open) = self.pages.remove(&id)
                         && let Some(host) = open.browser.host()
                     {
+                        open.painting.set(Painting::Closed);
                         host.close_browser(1);
                     }
                 }
@@ -278,6 +309,7 @@ impl Chromium {
                     if !self.shutting_down {
                         self.shutting_down = true;
                         for (_, open) in self.pages.drain() {
+                            open.painting.set(Painting::Closed);
                             if let Some(host) = open.browser.host() {
                                 host.close_browser(1);
                             }
@@ -303,7 +335,10 @@ impl Chromium {
     fn open(&self, options: &PageOptions) -> Option<Open> {
         let open_count = &self.open_count;
         let size = Rc::new(Cell::new((options.width.max(1) as i32, options.height.max(1) as i32)));
+        let painting = Rc::new(Cell::new(Painting::Visible));
+        let load = LoadHandlerBuilder::new(Rc::clone(&painting));
         let render = RenderHandlerBuilder::build(Paint {
+            painting: Rc::clone(&painting),
             size: Rc::clone(&size),
             video: options.video.clone(),
             gpu: self.gpu.clone(),
@@ -314,7 +349,7 @@ impl Chromium {
             rate: Rc::new(Cell::new(crate::audio::SAMPLE_RATE)),
         });
         let life = LifeSpanHandlerBuilder::build(Life { open_count: Rc::clone(open_count) });
-        let mut client = ClientBuilder::build(render, audio, life);
+        let mut client = ClientBuilder::build(render, audio, life, load);
         let window = WindowInfo { windowless_rendering_enabled: 1, shared_texture_enabled: 1, ..Default::default() };
         let settings = BrowserSettings {
             windowless_frame_rate: options.frame_rate.clamp(1, 60) as i32,
@@ -330,7 +365,7 @@ impl Chromium {
             None,
         )?;
         open_count.set(open_count.get() + 1);
-        Some(Open { browser, size })
+        Some(Open { browser, size, painting })
     }
 }
 
@@ -382,11 +417,53 @@ impl AppBuilder {
     }
 }
 
+wrap_load_handler! {
+    struct LoadHandlerBuilder {
+        painting: Rc<Cell<Painting>>,
+    }
+
+    impl LoadHandler {
+        fn on_loading_state_change(
+            &self,
+            browser: Option<&mut Browser>,
+            is_loading: ::std::os::raw::c_int,
+            _can_go_back: ::std::os::raw::c_int,
+            _can_go_forward: ::std::os::raw::c_int,
+        ) {
+            // A hidden page can finish its first load or navigate while suspended. Let its
+            // layout run and wait for one new picture before going back to sleep.
+            if is_loading == 0 && self.painting.get() == Painting::Hidden
+                && let Some(host) = browser.and_then(|browser| browser.host())
+            {
+                self.painting.set(Painting::Refresh);
+                host.was_hidden(0);
+            }
+        }
+    }
+}
+
 #[derive(Clone)]
 struct Paint {
+    painting: Rc<Cell<Painting>>,
     size: Rc<Cell<(i32, i32)>>,
     video: VideoOutput,
     gpu: Gpu,
+}
+
+impl Paint {
+    fn enabled(&self) -> bool {
+        matches!(self.painting.get(), Painting::Visible | Painting::Refresh)
+    }
+
+    fn present(&self, browser: Option<&mut Browser>, frame: VideoFrame) {
+        self.video.present(frame);
+        if self.painting.get() == Painting::Refresh
+            && let Some(host) = browser.and_then(|browser| browser.host())
+        {
+            self.painting.set(Painting::Hidden);
+            host.was_hidden(1);
+        }
+    }
 }
 
 wrap_render_handler! {
@@ -413,40 +490,40 @@ wrap_render_handler! {
 
         fn on_accelerated_paint(
             &self,
-            _browser: Option<&mut Browser>,
+            browser: Option<&mut Browser>,
             type_: PaintElementType,
             _dirty_rects: Option<&[cef::Rect]>,
             info: Option<&cef::AcceleratedPaintInfo>,
         ) {
             let Some(info) = info else { return };
-            if type_ != PaintElementType::default() {
+            if !self.paint.enabled() || type_ != PaintElementType::default() {
                 return;
             }
             let handle = cef::osr_texture_import::SharedTextureHandle::new(info);
             // SAFETY: called inside CEF's paint callback with its current frame; the device is the
             // runtime's (Metal, Direct3D 12 or Vulkan), on the GPU CEF renders with.
             match unsafe { handle.import_texture(&self.paint.gpu.device, &self.paint.gpu.queue) } {
-                Ok(texture) => self.paint.video.present(VideoFrame::Texture { texture, premultiplied: true }),
+                Ok(texture) => self.paint.present(browser, VideoFrame::Texture { texture, premultiplied: true }),
                 Err(error) => tracing::warn!("importing a page's paint: {error}"),
             }
         }
 
         fn on_paint(
             &self,
-            _browser: Option<&mut Browser>,
+            browser: Option<&mut Browser>,
             type_: PaintElementType,
             _dirty_rects: Option<&[cef::Rect]>,
             buffer: *const u8,
             width: ::std::os::raw::c_int,
             height: ::std::os::raw::c_int,
         ) {
-            if type_ != PaintElementType::default() || buffer.is_null() || width <= 0 || height <= 0 {
+            if !self.paint.enabled() || type_ != PaintElementType::default() || buffer.is_null() || width <= 0 || height <= 0 {
                 return;
             }
             let length = width as usize * height as usize * 4;
             // SAFETY: CEF passes a `width` × `height` BGRA buffer valid for the callback.
             let pixels = unsafe { std::slice::from_raw_parts(buffer, length) }.to_vec();
-            self.paint.video.present(VideoFrame::Cpu(CpuFrame {
+            self.paint.present(browser, VideoFrame::Cpu(CpuFrame {
                 width: width as u32,
                 height: height as u32,
                 format: PixelFormat::Bgra8,
@@ -540,6 +617,7 @@ wrap_client! {
         render_handler: RenderHandler,
         audio_handler: AudioHandler,
         life_span_handler: LifeSpanHandler,
+        load_handler: LoadHandler,
     }
 
     impl Client {
@@ -551,6 +629,10 @@ wrap_client! {
             Some(self.audio_handler.clone())
         }
 
+        fn load_handler(&self) -> Option<LoadHandler> {
+            Some(self.load_handler.clone())
+        }
+
         fn life_span_handler(&self) -> Option<LifeSpanHandler> {
             Some(self.life_span_handler.clone())
         }
@@ -558,7 +640,7 @@ wrap_client! {
 }
 
 impl ClientBuilder {
-    fn build(render: RenderHandler, audio: AudioHandler, life: LifeSpanHandler) -> Client {
-        Self::new(render, audio, life)
+    fn build(render: RenderHandler, audio: AudioHandler, life: LifeSpanHandler, load: LoadHandler) -> Client {
+        Self::new(render, audio, life, load)
     }
 }
