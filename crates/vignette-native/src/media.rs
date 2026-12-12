@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, sync_channel};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -15,7 +15,7 @@ use ffmpeg_next as ffmpeg;
 use crate::plugin::{PluginError, SourceContext};
 use crate::video::{CpuFrame, VideoFrame, VideoOutput, YuvMatrix};
 
-/// Sound is pushed this far ahead of its picture, for the mixer's prebuffer and block.
+/// File sound is pushed this far ahead of its picture, for the mixer's prebuffer and block.
 const AUDIO_LEAD: Duration = Duration::from_millis(70);
 /// How long a live input waits before reconnecting.
 const RECONNECT_DELAY: Duration = Duration::from_secs(1);
@@ -50,7 +50,9 @@ impl Player {
             ffmpeg::format::input(&path).map_err(|error| PluginError::new(format!("{}: {error}", path.display())))?;
         let label = path.display().to_string();
         Self::spawn(context, move |context, control, _| {
-            if let Err(error) = play(input, options.looping, options.video, true, context, control) {
+            if let Err(error) =
+                play(input, options.video, Playback::File { looping: options.looping }, context, control)
+            {
                 tracing::warn!("source '{}': {label}: {error}", context.id());
             }
         })
@@ -73,9 +75,11 @@ impl Player {
                 }
                 // The control channel cannot wake a thread inside FFmpeg's open, probe or read.
                 let stop = Arc::clone(&stopping);
-                let interrupted = move || stop.load(Ordering::Relaxed);
+                let finished = Arc::new(AtomicBool::new(false));
+                let done = Arc::clone(&finished);
+                let interrupted = move || stop.load(Ordering::Relaxed) || done.load(Ordering::Relaxed);
                 match ffmpeg::format::input_with_interrupt_and_dictionary(&url, interrupted, options) {
-                    Ok(input) => match play(input, false, video, false, context, control) {
+                    Ok(input) => match play(input, video, Playback::Live { finished }, context, control) {
                         Ok(Played::Stopped) => return,
                         Ok(Played::Ended) => {}
                         Err(error) => tracing::debug!("source '{}': {url}: {error}", context.id()),
@@ -161,19 +165,51 @@ const READ_AHEAD: Duration = Duration::from_millis(400);
 /// At most this many pictures wait decoded.
 const MAX_PICTURES: usize = 90;
 
-/// Plays `input` until stopped: decodes ahead into a queue ordered by due time (each frame's
-/// timestamp on the wall clock from the start, sound a little early), delivers each when due, and
-/// at the end loops, holds the last picture (`hold`), or returns.
-#[allow(clippy::too_many_lines)]
+/// Leave a little time for jitter and for the mixer to start. A live reader must never
+/// wait for another packet instead of presenting a frame that is already due.
+const LIVE_DELAY: Duration = Duration::from_millis(100);
+/// Keep at most a few decoded surfaces per camera, even when a track disappears. Also
+/// bound the queue when there is only sound, or a camera has yet to send a keyframe.
+const LIVE_PICTURES: usize = 6;
+const LIVE_PENDING: usize = 32;
+/// The first mixer pull with two blocks buffered comes one to two blocks after
+/// the first push. Aim for the middle at the mixer's 48 kHz.
+const LIVE_AUDIO_LEAD: Duration = Duration::from_millis(32);
+
+enum Playback {
+    File { looping: bool },
+    Live { finished: Arc<AtomicBool> },
+}
+
+enum Packets {
+    File { input: ffmpeg::format::context::Input, looping: bool },
+    Live(Receiver<ffmpeg::Packet>),
+}
+
+impl Packets {
+    fn next(&mut self, deadline: Option<Instant>) -> Result<ffmpeg::Packet, RecvTimeoutError> {
+        match self {
+            Self::File { input, .. } => {
+                input.packets().next().map(|(_, packet)| packet).ok_or(RecvTimeoutError::Disconnected)
+            }
+            Self::Live(packets) => match deadline {
+                Some(due) => packets.recv_timeout(due.saturating_duration_since(Instant::now())),
+                None => packets.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            },
+        }
+    }
+}
+
+/// Open the decoders before starting a reader. In particular, a sound-only placement of
+/// a video-only camera has no stream to play, and needs no reader.
 fn play(
     mut input: ffmpeg::format::context::Input,
-    looping: bool,
     with_video: bool,
-    hold: bool,
+    playback: Playback,
     context: &SourceContext,
     control: &Receiver<Control>,
 ) -> Result<Played, ffmpeg::Error> {
-    let mut video = if with_video {
+    let video = if with_video {
         match input.streams().best(ffmpeg::media::Type::Video) {
             Some(stream) => {
                 let decoder =
@@ -190,7 +226,7 @@ fn play(
     } else {
         None
     };
-    let mut audio = match input.streams().best(ffmpeg::media::Type::Audio) {
+    let audio = match input.streams().best(ffmpeg::media::Type::Audio) {
         Some(stream) => {
             let decoder = ffmpeg::codec::context::Context::from_parameters(stream.parameters())?.decoder().audio()?;
             Some(AudioDecoding { index: stream.index(), decoder, time_base: f64::from(stream.time_base()) })
@@ -205,13 +241,44 @@ fn play(
         return Err(ffmpeg::Error::StreamNotFound);
     }
 
-    let mut start = Instant::now();
-    let mut origin: Option<f64> = None;
-    let mut queue: VecDeque<(Instant, Pending)> = VecDeque::new();
+    let finished = match playback {
+        Playback::File { looping } => return present(Packets::File { input, looping }, video, audio, context, control),
+        Playback::Live { finished } => finished,
+    };
+    // av_read_frame can block indefinitely. Let the presentation clock keep running through
+    // a quiet connection. Bound the compressed packets too. Dropping the receiver unblocks
+    // send, and the interrupt callback unblocks a read before the reader is joined.
+    std::thread::scope(|scope| {
+        let (tx, rx) = sync_channel(8);
+        std::thread::Builder::new()
+            .name(format!("vignette-reader-{}", context.id()))
+            .spawn_scoped(scope, move || {
+                for (_, packet) in input.packets() {
+                    if tx.send(packet).is_err() {
+                        break;
+                    }
+                }
+            })
+            .map_err(|_| ffmpeg::Error::External)?;
+        let result = present(Packets::Live(rx), video, audio, context, control);
+        finished.store(true, Ordering::Relaxed);
+        result
+    })
+}
+
+/// Deliver decoded frames in timestamp order. Only seekable files need to read far enough
+/// to find sound interleaved in long chunks. A live input cannot outrun the wall clock.
+#[allow(clippy::too_many_lines)]
+fn present(
+    mut packets: Packets,
+    mut video: Option<VideoDecoding>,
+    mut audio: Option<AudioDecoding>,
+    context: &SourceContext,
+    control: &Receiver<Control>,
+) -> Result<Played, ffmpeg::Error> {
+    let live = matches!(packets, Packets::Live(_));
+    let mut queue = PresentationQueue::new(live);
     let mut ended = false;
-    // The due time of the newest queued picture and sound.
-    let mut latest_picture: Option<Instant> = None;
-    let mut latest_sound: Option<Instant> = None;
     let mut decoded_video = ffmpeg::frame::Video::empty();
     let mut decoded_audio = ffmpeg::frame::Audio::empty();
     let mut interrupt: Option<Control> = None;
@@ -224,39 +291,36 @@ fn play(
         match command {
             Some(Control::Stop) => return Ok(Played::Stopped),
             Some(Control::Restart) => {
-                restart(&mut input, video.as_mut(), audio.as_mut(), context);
-                (start, origin, ended, latest_picture, latest_sound) = (Instant::now(), None, false, None, None);
-                queue.clear();
+                let Packets::File { input, .. } = &mut packets else {
+                    context.audio().clear();
+                    return Ok(Played::Ended);
+                };
+                restart(input, video.as_mut(), audio.as_mut(), context);
+                queue = PresentationQueue::new(live);
+                ended = false;
                 continue;
             }
             None => {}
         }
 
-        // Decode until each stream is far enough ahead.
-        let horizon = Instant::now() + READ_AHEAD;
-        let pictures = queue.iter().filter(|(_, pending)| matches!(pending, Pending::Picture(_))).count();
-        let behind = |latest: Option<Instant>, present: bool| present && latest.is_none_or(|latest| latest < horizon);
-        if !ended
-            && (behind(latest_picture, video.is_some()) || behind(latest_sound, audio.is_some()))
-            && pictures < MAX_PICTURES
-        {
-            let next = input.packets().next();
-            let Some((stream, packet)) = next else {
-                ended = true;
-                continue;
+        if !ended && queue.needs_packet(video.is_some(), audio.is_some()) {
+            let packet = match packets.next(queue.deadline()) {
+                Ok(packet) => packet,
+                Err(RecvTimeoutError::Timeout) => continue,
+                Err(RecvTimeoutError::Disconnected) => {
+                    ended = true;
+                    continue;
+                }
             };
-            let index = stream.index();
+            let index = packet.stream();
             if let Some(video) = video.as_mut().filter(|video| video.index == index) {
                 if video.decoder.send_packet(&packet).is_ok() {
                     while video.decoder.receive_frame(&mut decoded_video).is_ok() {
                         let time =
                             decoded_video.timestamp().or(decoded_video.pts()).unwrap_or(0) as f64 * video.time_base;
-                        let origin = *origin.get_or_insert(time);
-                        let due = start + Duration::from_secs_f64((time - origin).max(0.0));
-                        latest_picture = Some(latest_picture.map_or(due, |latest| latest.max(due)));
                         // Video::clone copies all pixels. Transfer the decoder's reference instead.
                         let picture = std::mem::replace(&mut decoded_video, ffmpeg::frame::Video::empty());
-                        enqueue(&mut queue, due, Pending::Picture(picture));
+                        queue.push(time, Pending::Picture(picture), context);
                     }
                 }
             } else if let Some(audio) = audio.as_mut().filter(|audio| audio.index == index)
@@ -264,33 +328,27 @@ fn play(
             {
                 while audio.decoder.receive_frame(&mut decoded_audio).is_ok() {
                     let time = decoded_audio.timestamp().or(decoded_audio.pts()).unwrap_or(0) as f64 * audio.time_base;
-                    let origin = *origin.get_or_insert(time);
-                    let due = start + Duration::from_secs_f64((time - origin).max(0.0));
-                    latest_sound = Some(latest_sound.map_or(due, |latest| latest.max(due)));
                     if let Some((samples, channels, rate)) = to_f32(&decoded_audio) {
-                        enqueue(
-                            &mut queue,
-                            due.checked_sub(AUDIO_LEAD).unwrap_or(due),
-                            Pending::Sound(samples, channels, rate),
-                        );
+                        queue.push(time, Pending::Sound(samples, channels, rate), context);
                     }
                 }
             }
             continue;
         }
 
-        let Some((due, pending)) = queue.pop_front() else {
+        let Some((due, pending)) = queue.pending.pop_front() else {
             if !ended {
                 continue;
             }
-            if looping {
-                // Seamless: keep what the mixer has buffered and carry on from the end.
-                rewind(&mut input, video.as_mut(), audio.as_mut());
-                (start, origin, ended, latest_picture, latest_sound) = (Instant::now(), None, false, None, None);
-                continue;
-            }
-            if !hold {
+            let Packets::File { input, looping } = &mut packets else {
                 return Ok(Played::Ended);
+            };
+            if *looping {
+                // Seamless: keep what the mixer has buffered and carry on from the end.
+                rewind(input, video.as_mut(), audio.as_mut());
+                queue = PresentationQueue::new(live);
+                ended = false;
+                continue;
             }
             // The end: hold the last picture until restarted or stopped.
             interrupt = Some(control.recv().unwrap_or(Control::Stop));
@@ -311,10 +369,81 @@ fn play(
     }
 }
 
-/// Inserts in due order, after anything due at the same time.
-fn enqueue(queue: &mut VecDeque<(Instant, Pending)>, due: Instant, pending: Pending) {
-    let index = queue.partition_point(|(queued, _)| *queued <= due);
-    queue.insert(index, (due, pending));
+/// Video and sound share one timestamp origin. The queue is ordered by presentation
+/// deadline, including the lead needed for sound to reach the mixer.
+struct PresentationQueue {
+    live: bool,
+    pending: VecDeque<(Instant, Pending)>,
+    origin: Option<f64>,
+    start: Instant,
+    latest_picture: Option<Instant>,
+    latest_sound: Option<Instant>,
+}
+
+impl PresentationQueue {
+    fn new(live: bool) -> Self {
+        Self {
+            live,
+            pending: VecDeque::new(),
+            origin: None,
+            start: Instant::now(),
+            latest_picture: None,
+            latest_sound: None,
+        }
+    }
+
+    fn deadline(&self) -> Option<Instant> {
+        self.pending.front().map(|(due, _)| *due)
+    }
+
+    fn needs_packet(&self, video: bool, audio: bool) -> bool {
+        let now = Instant::now();
+        let pictures = self.pending.iter().filter(|(_, frame)| matches!(frame, Pending::Picture(_))).count();
+        if self.live {
+            return self.deadline().is_none_or(|due| due > now)
+                && pictures < LIVE_PICTURES
+                && self.pending.len() < LIVE_PENDING
+                && self.pending.back().is_none_or(|(due, _)| *due < now + LIVE_DELAY * 2);
+        }
+        let horizon = now + READ_AHEAD;
+        let behind = |latest: Option<Instant>| latest.is_none_or(|latest| latest < horizon);
+        pictures < MAX_PICTURES && ((video && behind(self.latest_picture)) || (audio && behind(self.latest_sound)))
+    }
+
+    fn push(&mut self, time: f64, frame: Pending, context: &SourceContext) {
+        let now = Instant::now();
+        // A publisher can reset its clock without ending the connection. Never sleep for
+        // a jump in timestamps or spend minutes playing every frame immediately.
+        if self.live
+            && self.origin.is_some_and(|origin| {
+                (time - origin - now.saturating_duration_since(self.start).as_secs_f64()).abs() > 2.0
+            })
+        {
+            self.pending.clear();
+            self.origin = None;
+            context.audio().clear();
+        }
+        let origin = *self.origin.get_or_insert_with(|| {
+            if self.live {
+                self.start = now + LIVE_DELAY;
+            }
+            time
+        });
+        let pts = self.start + Duration::from_secs_f64((time - origin).max(0.0));
+        let due = match &frame {
+            Pending::Picture(_) => {
+                self.latest_picture = Some(self.latest_picture.map_or(pts, |latest| latest.max(pts)));
+                pts
+            }
+            Pending::Sound(..) => {
+                self.latest_sound = Some(self.latest_sound.map_or(pts, |latest| latest.max(pts)));
+                let lead = if self.live { LIVE_AUDIO_LEAD } else { AUDIO_LEAD };
+                pts.checked_sub(lead).unwrap_or(pts)
+            }
+        };
+        let index = self.pending.partition_point(|(queued, _)| *queued <= due);
+        self.pending.insert(index, (due, frame));
+    }
 }
 
 /// Seeks to the start and drops what is buffered.
