@@ -2,7 +2,7 @@
 
 An experimental runtime that does for a [Vignette](https://github.com/changesbyjames/vignette) show
 what OBS does, in one process: it follows the show's stream, renders each source through its plugin,
-composites the active scene with wgpu, mixes the sound, and encodes (H.264 and AAC through FFmpeg's
+composites the active scene with wgpu, mixes the sound, and encodes (H.264 or HEVC and AAC through FFmpeg's
 libraries) and publishes the program to RTMP, RTSP, SRT or a file, and records it. Nothing directs
 what it shows but the stream; a program can drive how it encodes and where it publishes (below). It
 is headless, with an optional preview window. It runs on macOS (arm64, x86_64), Linux (x86_64,
@@ -67,6 +67,12 @@ and FFmpeg's LGPL shared libraries beside them, signed on macOS, and checked to 
 nothing from the build machine; archived as `dist/vignette-native-<version>-<target>.tar.gz` (`.zip`
 on Windows) with its SHA-256. The [native workflow](../../.github/workflows/native.yml) builds all
 five targets on their own runners and attaches the archives to a published release.
+
+H.264 remains the default. With a compatible player and destination, pass
+`--encoder hevc` or set `encoding.encoder` to `"hevc"` to try the platform's
+HEVC encoders in order, then libx265 if installed. A specific FFmpeg
+encoder name still selects just that encoder. All outputs share the codec,
+including recordings. The stats report the encoder that actually opened.
 
 | Target                      | Build on                   | FFmpeg                   | Default H.264 encoder                                   |
 | --------------------------- | -------------------------- | ------------------------ | ------------------------------------------------------- |

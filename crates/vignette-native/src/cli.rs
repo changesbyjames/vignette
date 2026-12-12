@@ -50,9 +50,8 @@ struct Args {
     /// Audio bitrate in kb/s.
     #[arg(long = "audio-bitrate", default_value_t = 160)]
     audio_bitrate: usize,
-    /// FFmpeg's H.264 encoder, such as `h264_nvenc` (default: h264_videotoolbox on macOS;
-    /// elsewhere the first of NVENC, Quick Sync, AMF, Media Foundation (Windows) and OpenH264
-    /// that opens).
+    /// Video encoder. Use h264 (default) or hevc for hardware-first FFmpeg selection,
+    /// or a specific encoder such as h264_nvenc. All outputs share the chosen codec.
     #[arg(long)]
     encoder: Option<String>,
     /// Keep downloaded assets and the files sources write here (default: vignette/native in the

@@ -1,4 +1,4 @@
-//! The program's outputs: one encode, H.264 and AAC through FFmpeg's libraries, feeding any number
+//! The program's outputs: one video and AAC encode through FFmpeg's libraries, feeding any number
 //! of outputs. Each output is its own muxer on its own thread, with its own queue: it joins at a
 //! keyframe (one is forced when it opens), opens again after a failure (a stream reconnects, a
 //! recording starts a new file), and when it falls behind drops to the next keyframe, without
@@ -39,7 +39,7 @@ pub(crate) struct EncoderSettings {
     /// Bits per second.
     pub(crate) audio_bitrate: usize,
     pub(crate) keyframe_seconds: f64,
-    /// FFmpeg's name for the H.264 encoder; by default the first of [`ENCODERS`] that opens.
+    /// An FFmpeg encoder name, or `hevc` for HEVC selection. Defaults to H.264.
     pub(crate) encoder: Option<String>,
 }
 
@@ -204,7 +204,7 @@ pub(crate) struct Outputs {
     /// Every output's thread, closed or not, joined by [`Outputs::close`].
     threads: Mutex<Vec<JoinHandle<()>>>,
     active: AtomicBool,
-    /// The H.264 encoder that opened.
+    /// The FFmpeg video encoder that opened.
     encoder: Mutex<Option<String>>,
 }
 
@@ -224,7 +224,7 @@ impl Outputs {
         self.active.load(Ordering::Relaxed)
     }
 
-    /// The H.264 encoder in use, once one opened.
+    /// The FFmpeg video encoder in use, once one opened.
     pub(crate) fn encoder(&self) -> Option<String> {
         self.encoder.lock().expect("encoder").clone()
     }
@@ -794,14 +794,24 @@ pub const ENCODERS: &[&str] = if cfg!(target_os = "macos") {
     &["h264_nvenc", "h264_qsv", "h264_amf", "libopenh264", "libx264"]
 };
 
-/// An open H.264 encoder and the picture format it takes.
+/// Keep the selected codec through hardware fallback. In particular, an HEVC sink may
+/// already advertise an H.265 track while waiting for the first packet.
+const HEVC_ENCODERS: &[&str] = if cfg!(target_os = "macos") {
+    &["hevc_videotoolbox", "libx265"]
+} else if cfg!(target_os = "windows") {
+    &["hevc_nvenc", "hevc_qsv", "hevc_amf", "hevc_mf", "libx265"]
+} else {
+    &["hevc_nvenc", "hevc_qsv", "hevc_amf", "libx265"]
+};
+
+/// An open video encoder and the picture format it takes.
 struct VideoEncoder {
     codec: ffmpeg::Codec,
     encoder: ffmpeg::encoder::Video,
     format: ffmpeg::format::Pixel,
 }
 
-/// Opens `name`, or, with none, the first of [`ENCODERS`] that opens, and remembers it in `name`.
+/// Open a named encoder or select one for the requested codec. Remember the concrete name.
 fn open_video_encoder(
     name: &mut Option<String>,
     settings: &EncoderSettings,
@@ -810,19 +820,21 @@ fn open_video_encoder(
     frame_rate: f64,
     global_header: bool,
 ) -> Result<VideoEncoder, ffmpeg::Error> {
-    if let Some(name) = name.as_deref() {
-        return open_named_encoder(name, settings, width, height, frame_rate, global_header);
-    }
+    let candidates = match name.as_deref() {
+        None | Some("h264") => ENCODERS,
+        Some("hevc") => HEVC_ENCODERS,
+        Some(explicit) => return open_named_encoder(explicit, settings, width, height, frame_rate, global_header),
+    };
     let mut last = ffmpeg::Error::EncoderNotFound;
-    for candidate in ENCODERS {
+    for candidate in candidates {
         match open_named_encoder(candidate, settings, width, height, frame_rate, global_header) {
             Ok(encoder) => {
-                tracing::info!("encoding H.264 with {candidate}");
+                tracing::info!("encoding video with {candidate}");
                 *name = Some((*candidate).to_owned());
                 return Ok(encoder);
             }
             Err(error) => {
-                tracing::debug!("H.264 encoder {candidate}: {error}");
+                tracing::debug!("video encoder {candidate}: {error}");
                 last = error;
             }
         }
@@ -855,7 +867,7 @@ fn open_named_encoder(
     // capped at the target it delivered about 70% of it (6 Mb/s gave 4.2), while uncapped it holds
     // the average (6.02) with one-second peaks within 5%. The other encoders' constant-bitrate
     // modes expect the maximum to be the target.
-    if name != "h264_videotoolbox" {
+    if !matches!(name, "h264_videotoolbox" | "hevc_videotoolbox") {
         video.set_max_bit_rate(settings.video_bitrate);
     }
     video.set_gop((frame_rate * settings.keyframe_seconds).round().max(1.0) as u32);
@@ -867,33 +879,39 @@ fn open_named_encoder(
     }
     // Live settings: constant bitrate, low latency, no lookahead.
     let mut options = ffmpeg::Dictionary::new();
+    let profile = if codec.id() == ffmpeg::codec::Id::HEVC { "main" } else { "high" };
     match name {
+        "libx265" => {
+            options.set("preset", "ultrafast");
+            options.set("tune", "zerolatency");
+            options.set("forced-idr", "1");
+        }
         "libx264" => {
             options.set("preset", "veryfast");
             options.set("tune", "zerolatency");
             options.set("forced-idr", "1");
         }
-        "h264_videotoolbox" => {
+        "h264_videotoolbox" | "hevc_videotoolbox" => {
             options.set("realtime", "1");
-            options.set("profile", "high");
+            options.set("profile", profile);
         }
-        "h264_nvenc" => {
+        "h264_nvenc" | "hevc_nvenc" => {
             options.set("preset", "p4");
             options.set("tune", "ll");
             options.set("rc", "cbr");
-            options.set("profile", "high");
+            options.set("profile", profile);
             options.set("forced-idr", "1");
         }
-        "h264_qsv" => {
+        "h264_qsv" | "hevc_qsv" => {
             options.set("preset", "veryfast");
-            options.set("profile", "high");
+            options.set("profile", profile);
         }
-        "h264_amf" => {
+        "h264_amf" | "hevc_amf" => {
             options.set("usage", "lowlatency");
             options.set("rc", "cbr");
-            options.set("profile", "high");
+            options.set("profile", profile);
         }
-        "h264_mf" => {
+        "h264_mf" | "hevc_mf" => {
             options.set("rate_control", "cbr");
             options.set("scenario", "live_streaming");
         }

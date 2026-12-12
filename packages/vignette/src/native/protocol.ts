@@ -10,8 +10,8 @@ import { StatusLineSchema } from "../target/status-line.js";
 export const PROTOCOL = 2;
 
 /**
- * How the program is encoded: H.264 at a constant bitrate, AAC-LC at 48 kHz stereo. Without a
- * size or frame rate, the canvas's.
+ * All outputs share the video encoder (H.264 by default) and stereo AAC-LC at 48 kHz.
+ * The frame size and rate default to the canvas.
  */
 export interface Encoding {
   /** The frame size; the canvas is scaled to it. Both or neither. */
@@ -25,7 +25,7 @@ export interface Encoding {
   readonly audioKbps?: number;
   /** Default 2. */
   readonly keyframeSeconds?: number;
-  /** FFmpeg's name for the H.264 encoder, such as `h264_nvenc`; by default the platform's hardware encoders first. */
+  /** `h264` (default) or `hevc` for hardware-first selection, or a specific FFmpeg encoder like `h264_nvenc`. */
   readonly encoder?: string;
 }
 
