@@ -860,11 +860,10 @@ or, equivalently, `npx vignette obs https://show.example.com/stream`.
 
 **The runtime is Rust.** `obsTarget` runs `vignette-obs`, the OBS runtime written in Rust
 (`crates/vignette-obs`, also a library crate for Rust programs), as a child process: stream messages
-go to its stdin, its status comes back on its stdout. npm installs the binary for your machine as an
-optional dependency, `@strangecyan/vignette-obs-<os>-<arch>` (macOS arm64 and x64, Linux x64 and
-arm64, Windows x64); `VIGNETTE_OBS_BINARY` points at another build. Closing its stdin, which
-`dispose()` does and the host process exiting does too, makes it dispose every source while OBS is
-still connected, then exit.
+go to its stdin, its status comes back on its stdout. The npm package bundles the executables for
+macOS arm64 and x64, Linux x64 and arm64, and Windows x64. Set `VIGNETTE_OBS_BINARY` to use another
+build. Closing its stdin, which `dispose()` does and the host process exiting does too, makes it
+dispose every source while OBS is still connected, then exit.
 
 **What it does.** Connects over obs-websocket, reads the current state of the scenes and inputs it
 manages, and converges them to each snapshot with a dependency-ordered plan: create inputs, create
@@ -1152,8 +1151,8 @@ While `create` is pending the runtime reports the source as `preparing` and the 
 converges around it. A failed `create` is a source-level error in status, not a crash. When the
 runtime shuts down it closes the plugin's stdin; the plugin disposes its handles and exits.
 
-A JavaScript package ships its plugin's binaries as per-platform optional dependencies, like
-`@strangecyan/vignette-moq-obs-<os>-<arch>`, and exports a reference to the one installed:
+A JavaScript package can bundle its plugin under `bin/<platform>-<arch>/` and export a reference to
+the executable for the current host. For example, from `dist/obs.js` in the MoQ package:
 
 ```ts
 // @strangecyan/vignette-moq/obs
@@ -1161,7 +1160,7 @@ import { platformBinary, type ObsPlugin } from "@strangecyan/vignette/obs";
 
 export const moqObs: ObsPlugin = {
   get binary() {
-    return platformBinary(import.meta.url, "@strangecyan/vignette-moq-obs", "vignette-moq-obs");
+    return platformBinary(import.meta.url, "../bin", "vignette-moq-obs");
   },
 };
 ```

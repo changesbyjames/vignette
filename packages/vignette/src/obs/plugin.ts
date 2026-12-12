@@ -1,5 +1,7 @@
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 /**
  * An OBS source plugin: an executable that renders one or more source kinds for the OBS runtime,
@@ -15,15 +17,22 @@ export interface ObsPlugin {
 }
 
 /**
- * The path of an executable shipped in a per-platform npm package, `<prefix>-<os>-<arch>`
- * (`process.platform` and `process.arch`, e.g. `@strangecyan/vignette-obs-darwin-arm64`), under its
- * `bin/` directory. `from` is the `import.meta.url` of the module whose package depends on the
- * platform packages, as `optionalDependencies`, so npm installs only the one for this machine.
- * Throws when it is not installed.
+ * Resolve an executable for this machine relative to a module's `import.meta.url`.
+ * A relative prefix such as `../bin` selects `../bin/<platform>-<arch>/<executable>` beside
+ * the module. A package prefix selects the optional `<prefix>-<platform>-<arch>` dependency
+ * and its `bin/` directory. Windows executables receive a `.exe` suffix.
  */
 export function platformBinary(from: string, prefix: string, executable: string): string {
-  const name = `${prefix}-${process.platform}-${process.arch}`;
+  const platform = `${process.platform}-${process.arch}`;
   const file = process.platform === "win32" ? `${executable}.exe` : executable;
+  if (prefix.startsWith("./") || prefix.startsWith("../")) {
+    const path = join(dirname(fileURLToPath(from)), prefix, platform, file);
+    if (!existsSync(path)) {
+      throw new Error(`No bundled ${file} for ${platform} at ${path}.`);
+    }
+    return path;
+  }
+  const name = `${prefix}-${platform}`;
   try {
     return join(dirname(createRequire(from).resolve(`${name}/package.json`)), "bin", file);
   } catch (cause) {

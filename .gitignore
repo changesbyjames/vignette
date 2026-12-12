@@ -19,4 +19,5 @@ examples/soak/public/
 /target/
 
 # Native binaries, built by scripts/native-packages.mjs
-npm/*/bin/
+packages/vignette/bin/*-*/
+packages/moq/bin/

@@ -11,10 +11,18 @@
   "type": "module",
   "sideEffects": false,
   "files": [
+    "bin",
     "dist"
   ],
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "executableFiles": [
+      "./bin/darwin-arm64/vignette-moq-obs",
+      "./bin/darwin-x64/vignette-moq-obs",
+      "./bin/linux-arm64/vignette-moq-obs",
+      "./bin/linux-x64/vignette-moq-obs",
+      "./bin/win32-x64/vignette-moq-obs.exe"
+    ]
   },
   "exports": {
     ".": {
@@ -45,13 +53,6 @@
   "dependencies": {
     "@moq/watch": "0.3.0",
     "zod": "4.6.5"
-  },
-  "optionalDependencies": {
-    "@strangecyan/vignette-moq-obs-darwin-arm64": "workspace:*",
-    "@strangecyan/vignette-moq-obs-darwin-x64": "workspace:*",
-    "@strangecyan/vignette-moq-obs-linux-x64": "workspace:*",
-    "@strangecyan/vignette-moq-obs-linux-arm64": "workspace:*",
-    "@strangecyan/vignette-moq-obs-win32-x64": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19.2.0",

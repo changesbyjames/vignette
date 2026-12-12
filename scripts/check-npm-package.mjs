@@ -33,7 +33,7 @@ const packages = [
   {
     directory: "packages/moq",
     name: "@strangecyan/vignette-moq",
-    files: ["dist"],
+    files: ["bin", "dist"],
     exports: [".", "./react", "./dom", "./obs"],
     // Only the React plugin needs React.
     optionalPeers: ["react"],
@@ -45,6 +45,15 @@ const packages = [
 
 const rootPackage = readJson("package.json");
 for (const expected of packages) checkPackage(expected);
+const { packages: crates } = JSON.parse(
+  execFileSync("cargo", ["metadata", "--locked", "--no-deps", "--format-version", "1"], {
+    cwd: root,
+    encoding: "utf8",
+  }),
+);
+for (const crate of crates.filter(({ name }) => name.startsWith("vignette-"))) {
+  assert(crate.version === rootPackage.version, `${crate.name} must match ${rootPackage.version}`);
+}
 
 const releaseTag =
   process.argv.find((argument) => /^v\d/u.test(argument)) ?? process.env.RELEASE_TAG;
