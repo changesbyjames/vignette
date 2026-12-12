@@ -69,15 +69,25 @@ pub struct YuvFrame {
     pub full_range: bool,
 }
 
-impl YuvFrame {
+/// Borrow the planes only while wgpu copies them into staging memory.
+struct YuvView<'a> {
+    width: u32,
+    height: u32,
+    planes: [&'a [u8]; 3],
+    strides: [u32; 3],
+    matrix: YuvMatrix,
+    full_range: bool,
+}
+
+impl YuvView<'_> {
     /// Each plane's size in samples.
-    pub(crate) fn plane_sizes(&self) -> [(u32, u32); 3] {
+    fn plane_sizes(&self) -> [(u32, u32); 3] {
         let chroma = (self.width.div_ceil(2), self.height.div_ceil(2));
         [(self.width, self.height), chroma, chroma]
     }
 
     /// Whether every plane holds its rows.
-    pub(crate) fn is_complete(&self) -> bool {
+    fn is_complete(&self) -> bool {
         self.width > 0
             && self.height > 0
             && self.plane_sizes().iter().zip(&self.planes).zip(&self.strides).all(
@@ -196,16 +206,14 @@ impl VideoSlot {
         self.epoch.fetch_add(1, Ordering::AcqRel) + 1
     }
 
-    /// Uploads a frame into the ring's next surface (or takes a texture as it is).
-    fn upload(&self, frame: VideoFrame) -> Option<Surface> {
-        let largest = self.gpu.device.limits().max_texture_dimension_2d;
+    /// Uploads a frame into the ring's next surface.
+    fn upload(&self, frame: UploadFrame) -> Option<Surface> {
         let (width, height) = match &frame {
-            VideoFrame::Cpu(cpu) => (cpu.width, cpu.height),
-            VideoFrame::Yuv(yuv) => (yuv.width, yuv.height),
-            VideoFrame::Texture { texture, premultiplied } => {
-                return Some(Surface::Rgba { texture: texture.clone(), premultiplied: *premultiplied });
-            }
+            UploadFrame::Cpu(cpu) => (cpu.width, cpu.height),
+            UploadFrame::Yuv(yuv) => (yuv.width, yuv.height),
+            UploadFrame::Decoded { picture, .. } => (picture.width(), picture.height()),
         };
+        let largest = self.gpu.device.limits().max_texture_dimension_2d;
         if width > largest || height > largest {
             if !self.warned.swap(true, Ordering::Relaxed) {
                 tracing::warn!(
@@ -215,9 +223,33 @@ impl VideoSlot {
             return None;
         }
         match frame {
-            VideoFrame::Cpu(cpu) => self.upload_rgba(&cpu),
-            VideoFrame::Yuv(yuv) => self.upload_yuv(&yuv),
-            VideoFrame::Texture { .. } => None,
+            UploadFrame::Cpu(cpu) => self.upload_rgba(&cpu),
+            UploadFrame::Yuv(yuv) => self.upload_yuv(YuvView {
+                width,
+                height,
+                planes: yuv.planes.each_ref().map(Vec::as_slice),
+                strides: yuv.strides,
+                matrix: yuv.matrix,
+                full_range: yuv.full_range,
+            }),
+            UploadFrame::Decoded { picture, matrix, full_range } => {
+                if picture.planes() < 3 {
+                    return None;
+                }
+                // FFmpeg uses signed linesizes. Reject negative strides before requesting data slices.
+                let mut strides = [0; 3];
+                for (index, stride) in strides.iter_mut().enumerate() {
+                    *stride = i32::try_from(picture.stride(index)).ok()? as u32;
+                }
+                self.upload_yuv(YuvView {
+                    width,
+                    height,
+                    strides,
+                    planes: std::array::from_fn(|i| picture.data(i)),
+                    matrix,
+                    full_range,
+                })
+            }
         }
     }
 
@@ -237,7 +269,7 @@ impl VideoSlot {
         Some(Surface::Rgba { texture: texture.clone(), premultiplied: cpu.premultiplied })
     }
 
-    fn upload_yuv(&self, yuv: &YuvFrame) -> Option<Surface> {
+    fn upload_yuv(&self, yuv: YuvView<'_>) -> Option<Surface> {
         if !yuv.is_complete() {
             return None;
         }
@@ -309,11 +341,19 @@ pub(crate) fn conversion(matrix: YuvMatrix, full_range: bool) -> [[f32; 4]; 3] {
     ]
 }
 
+// Keep the public plugin API independent of FFmpeg. The decoded frame owns its buffers
+// through upload, including when a newer frame supersedes it in the queue.
+enum UploadFrame {
+    Cpu(CpuFrame),
+    Yuv(YuvFrame),
+    Decoded { picture: ffmpeg_next::frame::Video, matrix: YuvMatrix, full_range: bool },
+}
+
 /// One frame waiting for the uploader.
 struct Upload {
     slot: Arc<VideoSlot>,
     epoch: u64,
-    frame: VideoFrame,
+    frame: UploadFrame,
 }
 
 /// The thread that uploads sources' frames, one per device. wgpu copies a written frame into its
@@ -392,16 +432,32 @@ impl VideoOutput {
     /// Shows `frame` from the next composited frame on (once uploaded), until another is presented.
     /// Ignored once the handle this output was given to is replaced or disposed.
     pub fn present(&self, frame: VideoFrame) {
+        match frame {
+            VideoFrame::Cpu(cpu) => self.enqueue(UploadFrame::Cpu(cpu)),
+            VideoFrame::Yuv(yuv) => self.enqueue(UploadFrame::Yuv(yuv)),
+            VideoFrame::Texture { texture, premultiplied } => {
+                if self.begin_present() {
+                    self.slot.set(Some(Surface::Rgba { texture, premultiplied }));
+                }
+            }
+        }
+    }
+
+    pub(crate) fn present_decoded(&self, matrix: YuvMatrix, full_range: bool, picture: ffmpeg_next::frame::Video) {
+        self.enqueue(UploadFrame::Decoded { picture, matrix, full_range });
+    }
+
+    fn begin_present(&self) -> bool {
         if !self.current() {
-            return;
+            return false;
         }
         PRESENTED.fetch_add(1, Ordering::Relaxed);
         self.slot.presented.fetch_add(1, Ordering::Relaxed);
-        if let VideoFrame::Texture { .. } = frame {
-            // Already on the GPU: shown as it is.
-            if let Some(surface) = self.slot.upload(frame) {
-                self.slot.set(Some(surface));
-            }
+        true
+    }
+
+    fn enqueue(&self, frame: UploadFrame) {
+        if !self.begin_present() {
             return;
         }
         let upload = Upload { slot: Arc::clone(&self.slot), epoch: self.epoch, frame };

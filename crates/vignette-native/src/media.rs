@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use ffmpeg_next as ffmpeg;
 
 use crate::plugin::{PluginError, SourceContext};
-use crate::video::{CpuFrame, VideoFrame, YuvFrame, YuvMatrix};
+use crate::video::{CpuFrame, VideoFrame, VideoOutput, YuvMatrix};
 
 /// Sound is pushed this far ahead of its picture, for the mixer's prebuffer and block.
 const AUDIO_LEAD: Duration = Duration::from_millis(70);
@@ -254,7 +254,9 @@ fn play(
                         let origin = *origin.get_or_insert(time);
                         let due = start + Duration::from_secs_f64((time - origin).max(0.0));
                         latest_picture = Some(latest_picture.map_or(due, |latest| latest.max(due)));
-                        enqueue(&mut queue, due, Pending::Picture(decoded_video.clone()));
+                        // Video::clone copies all pixels. Transfer the decoder's reference instead.
+                        let picture = std::mem::replace(&mut decoded_video, ffmpeg::frame::Video::empty());
+                        enqueue(&mut queue, due, Pending::Picture(picture));
                     }
                 }
             } else if let Some(audio) = audio.as_mut().filter(|audio| audio.index == index)
@@ -300,10 +302,8 @@ fn play(
         }
         match pending {
             Pending::Picture(picture) => {
-                if let Some(video) = video.as_mut()
-                    && let Some(frame) = to_frame(video, &picture)
-                {
-                    context.video().present(frame);
+                if let Some(video) = video.as_mut() {
+                    present_picture(context.video(), video, picture);
                 }
             }
             Pending::Sound(samples, channels, rate) => context.audio().push_interleaved(&samples, channels, rate),
@@ -357,11 +357,18 @@ fn wait_until(due: Instant, control: &Receiver<Control>) -> Option<Control> {
 
 /// A decoded picture as the compositor takes it: 4:2:0 as its own planes (converted on the GPU,
 /// through the stream's matrix), anything else converted to RGBA here.
-fn to_frame(video: &mut VideoDecoding, decoded: &ffmpeg::frame::Video) -> Option<VideoFrame> {
+fn present_picture(output: &VideoOutput, video: &mut VideoDecoding, decoded: ffmpeg::frame::Video) {
     use ffmpeg::format::Pixel;
     match decoded.format() {
-        Pixel::YUV420P | Pixel::YUVJ420P => to_yuv(decoded).map(VideoFrame::Yuv),
-        _ => to_rgba(video, decoded).map(VideoFrame::Cpu),
+        Pixel::YUV420P | Pixel::YUVJ420P => {
+            let full_range = decoded.format() == Pixel::YUVJ420P || decoded.color_range() == ffmpeg::color::Range::JPEG;
+            output.present_decoded(matrix(&decoded), full_range, decoded);
+        }
+        _ => {
+            if let Some(frame) = to_rgba(video, &decoded) {
+                output.present(VideoFrame::Cpu(frame));
+            }
+        }
     }
 }
 
@@ -373,25 +380,6 @@ fn matrix(decoded: &ffmpeg::frame::Video) -> YuvMatrix {
         Space::BT470BG | Space::SMPTE170M | Space::FCC => YuvMatrix::Bt601,
         _ => YuvMatrix::Bt709,
     }
-}
-
-fn to_yuv(decoded: &ffmpeg::frame::Video) -> Option<YuvFrame> {
-    let (width, height) = (decoded.width(), decoded.height());
-    if width == 0 || height == 0 {
-        return None;
-    }
-    let rows = [height, height.div_ceil(2), height.div_ceil(2)];
-    let mut planes: [Vec<u8>; 3] = Default::default();
-    let mut strides = [0u32; 3];
-    for plane in 0..3 {
-        let stride = decoded.stride(plane);
-        let bytes = stride * rows[plane] as usize;
-        planes[plane] = decoded.data(plane).get(..bytes)?.to_vec();
-        strides[plane] = u32::try_from(stride).ok()?;
-    }
-    let full_range =
-        decoded.format() == ffmpeg::format::Pixel::YUVJ420P || decoded.color_range() == ffmpeg::color::Range::JPEG;
-    Some(YuvFrame { width, height, planes, strides, matrix: matrix(decoded), full_range })
 }
 
 fn to_rgba(video: &mut VideoDecoding, decoded: &ffmpeg::frame::Video) -> Option<CpuFrame> {
