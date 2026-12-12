@@ -26,16 +26,16 @@ default-members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "4.0.0"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT"
 repository = "https://github.com/changesbyjames/vignette"
 
 [workspace.dependencies]
-vignette-obs = { path = "crates/vignette-obs", version = "0.1.0" }
-vignette-native-process = { path = "crates/vignette-native-process", version = "0.1.0" }
-vignette-target = { path = "crates/vignette-target", version = "0.1.0", default-features = false }
+vignette-obs = { path = "crates/vignette-obs", version = "4.0.0" }
+vignette-native-process = { path = "crates/vignette-native-process", version = "4.0.0" }
+vignette-target = { path = "crates/vignette-target", version = "4.0.0", default-features = false }
 base64 = "0.22"
 bytes = "1"
 clap = { version = "4.6", features = ["derive"] }
