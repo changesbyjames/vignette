@@ -150,6 +150,14 @@ rate. Video in 4:2:0 (H.264, HEVC and VP9 in practice) is uploaded as its planes
 the GPU with the stream's matrix (BT.709 when untagged, as Chromium assumes). Chromium runs one
 renderer process per site, so many text or frame pages share one.
 
+The compositor hands the encoder up to three pending NV12 buffers. The encoder
+waits for that frame's GPU work and copies the rows into FFmpeg's frame. When
+all three are in use, the compositor skips conversion for that tick. Preview
+and audio continue and the next picture retains its timestamp. In the statistics
+`drawMs` includes submission, `readbackMs` includes the encoder thread's wait
+and copy, and `encodeMs` covers sending video and draining packets. These
+stages overlap across frames.
+
 Decoding is independent of the output codec. On macOS, H.264 inputs with at least
 1920 × 1080 pixels at probe time try FFmpeg's VideoToolbox device. Other inputs use
 the software decoder by default. Set `VIGNETTE_HW_DECODE=off` to disable device

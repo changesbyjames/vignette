@@ -13,7 +13,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use ffmpeg_next as ffmpeg;
 use indexmap::IndexMap;
-use tokio::sync::{OwnedSemaphorePermit, watch};
+use tokio::sync::watch;
 use vignette_native_process::protocol::{OutputConfig, OutputKind, OutputState, OutputStats};
 use vignette_target::status::{Connection, ConnectionPhase};
 
@@ -47,12 +47,7 @@ pub(crate) struct EncoderSettings {
 #[derive(Debug)]
 pub(crate) enum Media {
     /// A frame, at `pts` in 1/90000 s from the pipeline's start.
-    Video {
-        pts: i64,
-        frame: Nv12Frame,
-        /// Held through encoding, including the paths that discard a frame or fail to encode it.
-        _permit: OwnedSemaphorePermit,
-    },
+    Video { pts: i64, frame: Nv12Frame },
     /// A block of [`BLOCK_FRAMES`] stereo frames, at `pts` samples from the pipeline's start.
     Audio { pts: i64, samples: Vec<[f32; 2]> },
 }
@@ -436,23 +431,14 @@ fn encode(settings: &EncoderSettings, media: &Receiver<Media>, outputs: &Outputs
         }
         let Some(open) = encoders.as_mut() else { continue };
         let video = matches!(item, Media::Video { .. });
-        let keyframe = video && outputs.hub.keyframe.swap(false, Ordering::Relaxed);
-        let started = Instant::now();
-        let result = open.encode(item, keyframe, |packet, key| {
+        let result = open.encode(item, &outputs.hub.keyframe, stats, |packet, key| {
             outputs.broadcast(&Arc::new(Encoded { video, key, generation, packet }));
         });
-        match result {
-            Ok(()) if video => {
-                stats.encode.record(started.elapsed());
-                stats.encoded.fetch_add(1, Ordering::Relaxed);
-            }
-            Ok(()) => {}
-            Err(error) => {
-                tracing::warn!("encoding: {error}; opening the encoders again");
-                outputs.failed(&error.to_string());
-                encoders = None;
-                retry_at = Some(Instant::now() + RETRY_DELAY);
-            }
+        if let Err(error) = result {
+            tracing::warn!("encoding: {error}; opening the encoders again");
+            outputs.failed(&error.to_string());
+            encoders = None;
+            retry_at = Some(Instant::now() + RETRY_DELAY);
         }
     }
     if let Some(open) = encoders {
@@ -504,29 +490,48 @@ impl Encoders {
         }
     }
 
+    /// Copy the mapped GPU rows straight into the frame libavcodec will retain, without
+    /// packing them into a second pair of temporary planes.
+    fn read_picture(&self, frame: &Nv12Frame) -> Option<ffmpeg::frame::Video> {
+        let mapped = frame.map()?;
+        let (y, uv, stride) = mapped.planes();
+        let width = self.width as usize;
+        let mut picture = ffmpeg::frame::Video::new(self.format, self.width, self.height);
+        copy_plane(&mut picture, 0, y, stride, width);
+        if self.format == ffmpeg::format::Pixel::NV12 {
+            copy_plane(&mut picture, 1, uv, stride, width);
+        } else {
+            split_chroma(&mut picture, uv, stride, width / 2);
+        }
+        Some(picture)
+    }
+
     /// Encodes one frame or block, handing each packet out, with whether it is a keyframe.
     fn encode(
         &mut self,
         media: Media,
-        keyframe: bool,
+        keyframe: &AtomicBool,
+        stats: &Stats,
         mut send: impl FnMut(ffmpeg::Packet, bool),
     ) -> Result<(), ffmpeg::Error> {
         match media {
-            Media::Video { pts, frame, .. } => {
-                let (width, rows) = (self.width as usize, self.height as usize);
-                let mut picture = ffmpeg::frame::Video::new(self.format, self.width, self.height);
-                copy_plane(&mut picture, 0, &frame.y, width, rows);
-                if self.format == ffmpeg::format::Pixel::NV12 {
-                    copy_plane(&mut picture, 1, &frame.uv, width, rows / 2);
-                } else {
-                    split_chroma(&mut picture, &frame.uv, width / 2, rows / 2);
-                }
+            Media::Video { pts, frame } => {
+                let started = Instant::now();
+                let picture = self.read_picture(&frame);
+                stats.readback.record(started.elapsed());
+                let Some(mut picture) = picture else {
+                    stats.video_dropped.fetch_add(1, Ordering::Relaxed);
+                    return Ok(());
+                };
+                let started = Instant::now();
                 picture.set_pts(Some(pts));
-                if keyframe {
+                if keyframe.swap(false, Ordering::Relaxed) {
                     picture.set_kind(ffmpeg::picture::Type::I);
                 }
                 self.video.send_frame(&picture)?;
                 drain(&mut self.video, &mut send);
+                stats.encode.record(started.elapsed());
+                stats.encoded.fetch_add(1, Ordering::Relaxed);
             }
             Media::Audio { pts, samples } => {
                 let mut block = ffmpeg::frame::Audio::new(
@@ -967,10 +972,9 @@ fn open_output(url: &str, format: Option<&str>) -> Result<ffmpeg::format::contex
 }
 
 /// Splits NV12's interleaved chroma (`width` U, V pairs per row) into planar U and V.
-fn split_chroma(picture: &mut ffmpeg::frame::Video, uv: &[u8], width: usize, rows: usize) {
+fn split_chroma(picture: &mut ffmpeg::frame::Video, uv: &[u8], input_stride: usize, width: usize) {
     let (u_stride, v_stride) = (picture.stride(1), picture.stride(2));
-    for row in 0..rows {
-        let pairs = &uv[row * width * 2..(row + 1) * width * 2];
+    for (row, pairs) in uv.chunks_exact(input_stride).enumerate() {
         let u = &mut picture.data_mut(1)[row * u_stride..row * u_stride + width];
         for (sample, pair) in u.iter_mut().zip(pairs.chunks_exact(2)) {
             *sample = pair[0];
@@ -982,13 +986,16 @@ fn split_chroma(picture: &mut ffmpeg::frame::Video, uv: &[u8], width: usize, row
     }
 }
 
-/// Copies `rows` rows of `width` bytes into a plane with FFmpeg's stride.
-fn copy_plane(picture: &mut ffmpeg::frame::Video, plane: usize, source: &[u8], width: usize, rows: usize) {
+/// GPU and encoder strides are independent. Common sizes like 3840 have no padding.
+fn copy_plane(picture: &mut ffmpeg::frame::Video, plane: usize, source: &[u8], input_stride: usize, width: usize) {
     let stride = picture.stride(plane);
     let data = picture.data_mut(plane);
-    for row in 0..rows {
-        let from = &source[row * width..(row + 1) * width];
-        data[row * stride..row * stride + width].copy_from_slice(from);
+    if width == input_stride && width == stride {
+        data[..source.len()].copy_from_slice(source);
+        return;
+    }
+    for (to, from) in data.chunks_exact_mut(stride).zip(source.chunks_exact(input_stride)) {
+        to[..width].copy_from_slice(&from[..width]);
     }
 }
 
@@ -1002,15 +1009,16 @@ mod tests {
         /// NV12's interleaved chroma splits into planar U and V, sample for sample, whatever
         /// FFmpeg's strides.
         #[test]
-        fn chroma_splits_into_planes(half_width in 1usize..200, half_height in 1usize..120, seed in any::<u64>()) {
+        fn chroma_splits_into_planes(half_width in 1usize..200, half_height in 1usize..120, padding in 0usize..256, seed in any::<u64>()) {
             let (width, height) = (half_width * 2, half_height * 2);
-            let uv: Vec<u8> = (0..half_width * 2 * half_height).map(|index| (index as u64).wrapping_mul(seed | 1).rotate_left(7) as u8).collect();
+            let stride = width + padding;
+            let uv: Vec<u8> = (0..stride * half_height).map(|index| (index as u64).wrapping_mul(seed | 1).rotate_left(7) as u8).collect();
             let mut picture = ffmpeg::frame::Video::new(ffmpeg::format::Pixel::YUV420P, width as u32, height as u32);
-            split_chroma(&mut picture, &uv, half_width, half_height);
+            split_chroma(&mut picture, &uv, stride, half_width);
             for row in 0..half_height {
                 for column in 0..half_width {
-                    prop_assert_eq!(picture.data(1)[row * picture.stride(1) + column], uv[(row * half_width + column) * 2]);
-                    prop_assert_eq!(picture.data(2)[row * picture.stride(2) + column], uv[(row * half_width + column) * 2 + 1]);
+                    prop_assert_eq!(picture.data(1)[row * picture.stride(1) + column], uv[row * stride + column * 2]);
+                    prop_assert_eq!(picture.data(2)[row * picture.stride(2) + column], uv[row * stride + column * 2 + 1]);
                 }
             }
         }
