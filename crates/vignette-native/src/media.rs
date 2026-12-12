@@ -4,6 +4,8 @@
 
 use std::collections::VecDeque;
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -36,6 +38,7 @@ pub struct FileOptions {
 #[derive(Debug)]
 pub struct Player {
     control: Sender<Control>,
+    stopping: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -46,7 +49,7 @@ impl Player {
         let input =
             ffmpeg::format::input(&path).map_err(|error| PluginError::new(format!("{}: {error}", path.display())))?;
         let label = path.display().to_string();
-        Self::spawn(context, move |context, control| {
+        Self::spawn(context, move |context, control, _| {
             if let Err(error) = play(input, options.looping, options.video, true, context, control) {
                 tracing::warn!("source '{}': {label}: {error}", context.id());
             }
@@ -59,7 +62,7 @@ impl Player {
         ffmpeg::init().map_err(|error| PluginError::new(error.to_string()))?;
         ffmpeg::format::network::init();
         let url = url.to_owned();
-        Self::spawn(context, move |context, control| {
+        Self::spawn(context, move |context, control, stopping| {
             loop {
                 let mut options = ffmpeg::Dictionary::new();
                 options.set("fflags", "nobuffer");
@@ -68,7 +71,10 @@ impl Player {
                 if url.starts_with("rtmp") {
                     options.set("rtmp_live", "live");
                 }
-                match ffmpeg::format::input_with_dictionary(&url, options) {
+                // The control channel cannot wake a thread inside FFmpeg's open, probe or read.
+                let stop = Arc::clone(&stopping);
+                let interrupted = move || stop.load(Ordering::Relaxed);
+                match ffmpeg::format::input_with_interrupt_and_dictionary(&url, interrupted, options) {
                     Ok(input) => match play(input, false, video, false, context, control) {
                         Ok(Played::Stopped) => return,
                         Ok(Played::Ended) => {}
@@ -86,15 +92,17 @@ impl Player {
 
     fn spawn(
         context: &SourceContext,
-        body: impl FnOnce(&SourceContext, &Receiver<Control>) + Send + 'static,
+        body: impl FnOnce(&SourceContext, &Receiver<Control>, Arc<AtomicBool>) + Send + 'static,
     ) -> Result<Self, PluginError> {
         let (control, receiver) = std::sync::mpsc::channel();
+        let stopping = Arc::new(AtomicBool::new(false));
+        let stop = Arc::clone(&stopping);
         let context = context.clone();
         let thread = std::thread::Builder::new()
             .name(format!("vignette-media-{}", context.id()))
-            .spawn(move || body(&context, &receiver))
+            .spawn(move || body(&context, &receiver, stop))
             .map_err(|error| PluginError::new(error.to_string()))?;
-        Ok(Self { control, thread: Some(thread) })
+        Ok(Self { control, stopping, thread: Some(thread) })
     }
 
     /// Plays from the start again, dropping the sound already queued.
@@ -102,9 +110,14 @@ impl Player {
         let _ = self.control.send(Control::Restart);
     }
 
+    fn request_stop(&self) {
+        self.stopping.store(true, Ordering::Relaxed);
+        let _ = self.control.send(Control::Stop);
+    }
+
     /// Stops playback and waits for the player's thread to end.
     pub async fn stop(mut self) {
-        let _ = self.control.send(Control::Stop);
+        self.request_stop();
         if let Some(thread) = self.thread.take() {
             let _ = tokio::task::spawn_blocking(move || thread.join()).await;
         }
@@ -113,7 +126,7 @@ impl Player {
 
 impl Drop for Player {
     fn drop(&mut self) {
-        let _ = self.control.send(Control::Stop);
+        self.request_stop();
     }
 }
 
