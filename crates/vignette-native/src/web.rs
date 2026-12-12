@@ -8,6 +8,9 @@
 //! `vignette-native-helper`, in the executable's directory.
 #![allow(unsafe_code)]
 
+#[cfg(target_os = "macos")]
+mod damage;
+
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -367,6 +370,8 @@ impl Chromium {
         let load = LoadHandlerBuilder::new(Rc::clone(&painting));
         let deferred = Rc::new(Cell::new(false));
         let render = RenderHandlerBuilder::build(Paint {
+            #[cfg(target_os = "macos")]
+            previous: Rc::default(),
             waiting: Arc::clone(&self.waiting),
             deferred: Rc::clone(&deferred),
             retired: Arc::clone(&retired),
@@ -477,6 +482,8 @@ wrap_load_handler! {
 
 #[derive(Clone)]
 struct Paint {
+    #[cfg(target_os = "macos")]
+    previous: Rc<Cell<Option<damage::Previous>>>,
     waiting: Arc<AtomicBool>,
     retired: Arc<AtomicBool>,
     deferred: Rc<Cell<bool>>,
@@ -499,6 +506,15 @@ impl Paint {
             return false;
         }
         true
+    }
+
+    fn publish(&self, browser: Option<&mut Browser>, texture: wgpu::Texture, _info: &cef::AcceleratedPaintInfo) {
+        #[cfg(target_os = "macos")]
+        if _info.extra.has_capture_counter != 0 {
+            self.previous
+                .set(Some(damage::Previous { texture: texture.clone(), counter: _info.extra.capture_counter }));
+        }
+        self.present(browser, VideoFrame::Texture { texture, premultiplied: true });
     }
 
     fn present(&self, browser: Option<&mut Browser>, frame: VideoFrame) {
@@ -544,15 +560,29 @@ wrap_render_handler! {
             _dirty_rects: Option<&[cef::Rect]>,
             info: Option<&cef::AcceleratedPaintInfo>,
         ) {
+            if type_ != PaintElementType::default() {
+                return;
+            }
+            // Taking the previous frame invalidates it on any skipped or failed paint.
+            #[cfg(target_os = "macos")]
+            let previous = self.paint.previous.take();
             let Some(info) = info else { return };
-            if !self.paint.enabled() || type_ != PaintElementType::default() {
+            if !self.paint.enabled() {
+                return;
+            }
+            #[cfg(target_os = "macos")]
+            if let Some(frame) = previous
+                // SAFETY: the surface belongs to this callback, which has not returned.
+                && unsafe { frame.update(info, _dirty_rects, &self.paint.gpu.queue) }
+            {
+                self.paint.publish(browser, frame.texture, info);
                 return;
             }
             let handle = cef::osr_texture_import::SharedTextureHandle::new(info);
             // SAFETY: called inside CEF's paint callback with its current frame; the device is the
             // runtime's (Metal, Direct3D 12 or Vulkan), on the GPU CEF renders with.
             match unsafe { handle.import_texture(&self.paint.gpu.device, &self.paint.gpu.queue) } {
-                Ok(texture) => self.paint.present(browser, VideoFrame::Texture { texture, premultiplied: true }),
+                Ok(texture) => self.paint.publish(browser, texture, info),
                 Err(error) => tracing::warn!("importing a page's paint: {error}"),
             }
         }
@@ -566,7 +596,12 @@ wrap_render_handler! {
             width: ::std::os::raw::c_int,
             height: ::std::os::raw::c_int,
         ) {
-            if !self.paint.enabled() || type_ != PaintElementType::default() || buffer.is_null() || width <= 0 || height <= 0 {
+            if type_ != PaintElementType::default() {
+                return;
+            }
+            #[cfg(target_os = "macos")]
+            self.paint.previous.set(None);
+            if !self.paint.enabled() || buffer.is_null() || width <= 0 || height <= 0 {
                 return;
             }
             let length = width as usize * height as usize * 4;
