@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use bytemuck::{Pod, Zeroable};
 use vignette_target::stream::{Item, Rect, Size};
@@ -11,12 +12,68 @@ use crate::gpu::Gpu;
 use crate::state::RenderState;
 use crate::video::{Surface, VideoSlot};
 
-/// One composited frame as NV12: a full-size luma plane and a half-size interleaved chroma plane,
-/// both tightly packed.
+/// Bound both GPU memory and the number of pictures ahead of audio, including the one
+/// being encoded. Three 3840 × 2160 NV12 buffers occupy about 36 MiB.
+const VIDEO_IN_FLIGHT: usize = 3;
+
+/// The compositor owns one reference. While the encoder owns another, this buffer
+/// cannot be reused, even after the compositor has moved on to another frame.
+#[derive(Debug)]
+struct Readback {
+    device: wgpu::Device,
+    buffer: wgpu::Buffer,
+    stride: usize,
+    height: usize,
+}
+
 #[derive(Debug)]
 pub(crate) struct Nv12Frame {
-    pub(crate) y: Vec<u8>,
-    pub(crate) uv: Vec<u8>,
+    readback: Arc<Readback>,
+    submission: wgpu::SubmissionIndex,
+}
+
+impl Nv12Frame {
+    /// Wait on the encoder thread for this picture only. Later uploads and draws may
+    /// already have been submitted. A stuck device must not block shutdown indefinitely.
+    pub(crate) fn map(&self) -> Option<MappedNv12<'_>> {
+        let wait = wgpu::PollType::Wait {
+            submission_index: Some(self.submission.clone()),
+            timeout: Some(Duration::from_millis(500)),
+        };
+        if let Err(error) = self.readback.device.poll(wait) {
+            tracing::warn!("waiting for NV12 readback: {error}");
+            return None;
+        }
+        let data = self
+            .readback
+            .buffer
+            .slice(..)
+            .get_mapped_range()
+            .inspect_err(|error| tracing::warn!("mapping NV12 readback: {error}"))
+            .ok()?;
+        Some(MappedNv12 { data, readback: &self.readback })
+    }
+}
+
+impl Drop for Nv12Frame {
+    fn drop(&mut self) {
+        // Also cancels a pending map when the queue is closed or an output disappears.
+        self.readback.buffer.unmap();
+    }
+}
+
+/// Borrowing the frame keeps the mapped view inside the buffer's lease.
+pub(crate) struct MappedNv12<'a> {
+    data: wgpu::BufferView,
+    readback: &'a Readback,
+}
+
+impl MappedNv12<'_> {
+    pub(crate) fn planes(&self) -> (&[u8], &[u8], usize) {
+        let stride = self.readback.stride;
+        let (y, uv) = self.data.split_at(stride * self.readback.height);
+        (y, uv, stride)
+    }
 }
 
 #[repr(C)]
@@ -70,12 +127,8 @@ pub(crate) struct Compositor {
     canvas_bind_group: wgpu::BindGroup,
     luma: wgpu::Texture,
     chroma: wgpu::Texture,
-    readback: wgpu::Buffer,
-    luma_row: u32,
-    chroma_row: u32,
+    readbacks: Vec<Arc<Readback>>,
     cache: HashMap<usize, Cached>,
-    /// How long the last frame's NV12 readback took (waiting for the GPU included).
-    pub(crate) last_readback: std::time::Duration,
 }
 
 const ITEMS: &str = include_str!("items.wgsl");
@@ -301,14 +354,6 @@ impl Compositor {
         };
         let luma = plane("luma", width, height, wgpu::TextureFormat::R8Unorm);
         let chroma = plane("chroma", width / 2, height / 2, wgpu::TextureFormat::Rg8Unorm);
-        let luma_row = aligned(width);
-        let chroma_row = aligned(width);
-        let readback = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("nv12 readback"),
-            size: u64::from(luma_row) * u64::from(height) + u64::from(chroma_row) * u64::from(height / 2),
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
 
         Self {
             gpu,
@@ -332,11 +377,8 @@ impl Compositor {
             canvas_bind_group,
             luma,
             chroma,
-            readback,
-            luma_row,
-            chroma_row,
+            readbacks: Vec::new(),
             cache: HashMap::new(),
-            last_readback: std::time::Duration::ZERO,
         }
     }
 
@@ -345,7 +387,8 @@ impl Compositor {
         &self.canvas
     }
 
-    /// Draws `state` into the canvas and, when `nv12` is asked for, reads it back as NV12.
+    /// Draw even when the encoder is busy. Only schedule conversion and readback when
+    /// an output wants the picture and a buffer is free.
     pub(crate) fn render(&mut self, state: &RenderState, nv12: bool) -> Option<Nv12Frame> {
         self.refresh_textures(state);
         let canvas = self.layout;
@@ -400,19 +443,45 @@ impl Compositor {
                 pass.draw(0..4, 0..1);
             }
         }
-        if !nv12 {
+        let Some(readback) = nv12.then(|| self.take_readback()).flatten() else {
             self.gpu.queue.submit([encoder.finish()]);
             return None;
-        }
-        self.convert(&mut encoder);
-        self.gpu.queue.submit([encoder.finish()]);
-        let started = std::time::Instant::now();
-        let frame = self.read_nv12();
-        self.last_readback = started.elapsed();
-        Some(frame)
+        };
+        self.convert(&mut encoder, &readback);
+        let submission = self.gpu.queue.submit([encoder.finish()]);
+        readback.buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        Some(Nv12Frame { readback, submission })
     }
 
-    fn convert(&self, encoder: &mut wgpu::CommandEncoder) {
+    fn take_readback(&mut self) -> Option<Arc<Readback>> {
+        for slot in &mut self.readbacks {
+            // An exclusive reference means the previous owner finished unmapping it.
+            if Arc::get_mut(slot).is_some() {
+                return Some(Arc::clone(slot));
+            }
+        }
+        if self.readbacks.len() == VIDEO_IN_FLIGHT {
+            return None;
+        }
+        // Both rows have the same byte width: one Y per pixel, one UV pair per two.
+        let stride = aligned(self.width);
+        let buffer = self.gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("nv12 readback"),
+            size: u64::from(stride) * u64::from(self.height + self.height / 2),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let slot = Arc::new(Readback {
+            buffer,
+            device: self.gpu.device.clone(),
+            stride: stride as usize,
+            height: self.height as usize,
+        });
+        self.readbacks.push(Arc::clone(&slot));
+        Some(slot)
+    }
+
+    fn convert(&self, encoder: &mut wgpu::CommandEncoder, readback: &Readback) {
         for (pipeline, target) in [(&self.luma_pipeline, &self.luma), (&self.chroma_pipeline, &self.chroma)] {
             let view = target.create_view(&wgpu::TextureViewDescriptor::default());
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -432,11 +501,10 @@ impl Compositor {
             pass.set_bind_group(0, &self.canvas_bind_group, &[]);
             pass.draw(0..3, 0..1);
         }
-        let luma_bytes = u64::from(self.luma_row) * u64::from(self.height);
-        for (texture, row, offset, width, height) in [
-            (&self.luma, self.luma_row, 0, self.width, self.height),
-            (&self.chroma, self.chroma_row, luma_bytes, self.width / 2, self.height / 2),
-        ] {
+        let luma_bytes = (readback.stride * readback.height) as u64;
+        for (texture, offset, width, height) in
+            [(&self.luma, 0, self.width, self.height), (&self.chroma, luma_bytes, self.width / 2, self.height / 2)]
+        {
             encoder.copy_texture_to_buffer(
                 wgpu::TexelCopyTextureInfo {
                     texture,
@@ -445,41 +513,16 @@ impl Compositor {
                     aspect: wgpu::TextureAspect::All,
                 },
                 wgpu::TexelCopyBufferInfo {
-                    buffer: &self.readback,
+                    buffer: &readback.buffer,
                     layout: wgpu::TexelCopyBufferLayout {
                         offset,
-                        bytes_per_row: Some(row),
+                        bytes_per_row: Some(readback.stride as u32),
                         rows_per_image: Some(height),
                     },
                 },
                 wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
             );
         }
-    }
-
-    fn read_nv12(&self) -> Nv12Frame {
-        let slice = self.readback.slice(..);
-        slice.map_async(wgpu::MapMode::Read, |_| {});
-        let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely());
-        let width = self.width as usize;
-        let height = self.height as usize;
-        let mut y = Vec::with_capacity(width * height);
-        let mut uv = Vec::with_capacity(width * height / 2);
-        {
-            let data = slice.get_mapped_range().expect("the readback buffer is mapped");
-            let luma_row = self.luma_row as usize;
-            let chroma_row = self.chroma_row as usize;
-            for row in 0..height {
-                y.extend_from_slice(&data[row * luma_row..row * luma_row + width]);
-            }
-            let base = luma_row * height;
-            for row in 0..height / 2 {
-                let start = base + row * chroma_row;
-                uv.extend_from_slice(&data[start..start + width]);
-            }
-        }
-        self.readback.unmap();
-        Nv12Frame { y, uv }
     }
 
     /// Binds each item's newest surface (its source uploaded it), and forgets sources no item
@@ -753,7 +796,9 @@ mod tests {
             let layout = [canvas_width as f32, canvas_height as f32];
             let mut compositor = Compositor::new(gpu(), canvas_width, canvas_height, layout);
             let nv12 = compositor.render(&state, true).expect("NV12");
-            let luma = |px: i64, py: i64| nv12.y[(py as usize) * canvas_width as usize + px as usize];
+            let mapped = nv12.map().expect("mapped");
+            let (y_plane, _, stride) = mapped.planes();
+            let luma = |px: i64, py: i64| y_plane[(py as usize) * stride + px as usize];
             for py in 0..i64::from(canvas_height) {
                 for px in 0..i64::from(canvas_width) {
                     let (left, top) = (x, i64::from(y));
@@ -814,7 +859,9 @@ mod tests {
             let mut compositor = Compositor::new(gpu(), 64, 64, [64.0, 64.0]);
             let nv12 = compositor.render(&state, true).expect("NV12");
             let expected = encode(rgb, YuvMatrix::Bt709, false);
-            let actual = [nv12.y[32 * 64 + 32], nv12.uv[16 * 64 + 32], nv12.uv[16 * 64 + 33]];
+            let mapped = nv12.map().expect("mapped");
+            let (y, uv, stride) = mapped.planes();
+            let actual = [y[32 * stride + 32], uv[16 * stride + 32], uv[16 * stride + 33]];
             for (actual, expected) in actual.iter().zip(expected) {
                 prop_assert!(actual.abs_diff(expected) <= 3, "{actual:?} for {expected:?}: {rgb:?} {matrix:?} full {full_range}");
             }
@@ -831,6 +878,8 @@ mod tests {
         let (state, _output) = one_item(frame, [0.0, 0.0, 64.0, 64.0]);
         let mut compositor = Compositor::new(gpu, 64, 64, [64.0, 64.0]);
         let nv12 = compositor.render(&state, true).expect("NV12");
-        assert!(nv12.y.iter().all(|luma| luma.abs_diff(BLACK) <= 2));
+        let mapped = nv12.map().expect("mapped");
+        let (y, _, stride) = mapped.planes();
+        assert!(y.chunks_exact(stride).all(|row| row[..64].iter().all(|luma| luma.abs_diff(BLACK) <= 2)));
     }
 }

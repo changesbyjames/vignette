@@ -111,7 +111,7 @@ pub struct ProgramConfig {
     pub outputs: Vec<OutputConfig>,
 }
 
-/// How the program is encoded: H.264 at a constant bitrate, and AAC-LC at 48 kHz, stereo.
+/// The program uses H.264 by default with stereo AAC-LC at 48 kHz.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Encoding {
@@ -133,8 +133,8 @@ pub struct Encoding {
     /// Seconds between keyframes. Default 2.
     #[serde(default = "default_keyframe_seconds")]
     pub keyframe_seconds: f64,
-    /// FFmpeg's name for the H.264 encoder, such as `h264_nvenc`; without it, the platform's
-    /// hardware encoders are tried first.
+    /// `h264` (default) or `hevc` for hardware-first selection, or a specific FFmpeg
+    /// encoder name such as `h264_nvenc`. All outputs share the codec.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub encoder: Option<String>,
 }
@@ -219,7 +219,7 @@ pub struct StatsReport {
     pub seconds: f64,
     /// The frame being composited: width, height and frames a second.
     pub frame: FrameInfo,
-    /// The H.264 encoder in use, once one opened.
+    /// The FFmpeg video encoder in use, once one opened.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub encoder: Option<String>,
     /// Frames composited a second.

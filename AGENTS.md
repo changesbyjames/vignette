@@ -66,8 +66,8 @@ conformance probe plugin). `@strangecyan/vignette/obs`'s `obsTarget` runs the bi
 process: stream messages on its stdin, status lines on its stdout, stdin closing to shut it down.
 OBS source plugins are Rust executables speaking the process plugin protocol
 (`vignette_obs::process_plugin`); there is no JavaScript OBS plugin API. A JS package refers to its
-plugin with an `ObsPlugin` (`{ binary }`), e.g. `moqObs`, whose binary ships in per-platform
-packages. The binaries' npm packages live in `npm/` and are built by
+plugin with an `ObsPlugin` (`{ binary }`), e.g. `moqObs`, whose executable ships under
+`bin/<platform>-<arch>/` in its npm package. The host binaries are built by
 `node scripts/native-packages.mjs build` (part of `pnpm build`, so building needs a Rust toolchain).
 Stream types are generated from the Zod schemas (`pnpm --filter @strangecyan/vignette schema`, then
 `cargo xtask codegen`) and obs-websocket requests from `reference/obs-websocket/protocol.json`;
@@ -97,6 +97,12 @@ runs, and it stacks several shows into one program as layers, a kernel each over
 need a GPU; `scripts/native-bench.mjs` measures scaling and `crates/vignette-target/fuzz` holds
 cargo-fuzz targets for the stream (nightly). `packages/moq/relay` is the MoQ relay both `moq`
 plugins share.
+
+The Rust crates use rustls on `ring`, never `aws-lc-rs` (a slow CMake build for every dependent):
+keep `default-features = false` on rustls and on anything that would enable a provider. reqwest
+takes none (`rustls-no-provider`) and uses the process default, so every TLS client calls
+`vignette_target::tls::install_default_provider()` first, which installs `ring` unless the program
+already installed a provider. `cargo tree -e features -i aws-lc-rs --workspace` must stay empty.
 
 `packages/moq` (`@strangecyan/vignette-moq`) and `examples/*` use only `@strangecyan/vignette`'s
 public entries, like any other consumer. So does `packages/obs-conformance` (private), the black-box

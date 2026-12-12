@@ -1,6 +1,6 @@
 {
   "name": "@strangecyan/vignette-moq",
-  "version": "3.3.0",
+  "version": "4.0.0",
   "description": "Media over QUIC source kind for Vignette, with React, DOM and OBS plugins.",
   "license": "MIT",
   "repository": {
@@ -11,10 +11,18 @@
   "type": "module",
   "sideEffects": false,
   "files": [
+    "bin",
     "dist"
   ],
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "executableFiles": [
+      "./bin/darwin-arm64/vignette-moq-obs",
+      "./bin/darwin-x64/vignette-moq-obs",
+      "./bin/linux-arm64/vignette-moq-obs",
+      "./bin/linux-x64/vignette-moq-obs",
+      "./bin/win32-x64/vignette-moq-obs.exe"
+    ]
   },
   "exports": {
     ".": {
@@ -46,16 +54,9 @@
     "@moq/watch": "0.3.0",
     "zod": "4.6.5"
   },
-  "optionalDependencies": {
-    "@strangecyan/vignette-moq-obs-darwin-arm64": "workspace:*",
-    "@strangecyan/vignette-moq-obs-darwin-x64": "workspace:*",
-    "@strangecyan/vignette-moq-obs-linux-x64": "workspace:*",
-    "@strangecyan/vignette-moq-obs-linux-arm64": "workspace:*",
-    "@strangecyan/vignette-moq-obs-win32-x64": "workspace:*"
-  },
   "peerDependencies": {
     "react": "^19.2.0",
-    "@strangecyan/vignette": "^3.3.0"
+    "@strangecyan/vignette": "^4.0.0"
   },
   "peerDependenciesMeta": {
     "react": {

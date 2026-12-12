@@ -10,5 +10,6 @@ reference
 plans
 .env*
 target
-npm/*/bin
+packages/vignette/bin/*-*/
+packages/moq/bin/
 recordings

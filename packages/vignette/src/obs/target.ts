@@ -27,7 +27,7 @@ export interface ObsTargetOptions {
   readonly program?: boolean;
   /** Source plugins besides the built-ins; later ones win per kind. */
   readonly sources?: readonly ObsPlugin[];
-  /** The `vignette-obs` runtime binary; default `VIGNETTE_OBS_BINARY`, then this platform's package. */
+  /** The `vignette-obs` runtime binary; default `VIGNETTE_OBS_BINARY`, then the bundled executable. */
   readonly binary?: string;
   /**
    * Environment variables for the runtime, besides this process's; its plugins inherit them, so
@@ -37,13 +37,12 @@ export interface ObsTargetOptions {
 }
 
 /**
- * The `vignette-obs` binary: `VIGNETTE_OBS_BINARY`, or the one in this platform's
- * `@strangecyan/vignette-obs-<os>-<arch>` package.
+ * The `vignette-obs` binary selected by `VIGNETTE_OBS_BINARY` or bundled for this platform.
  */
 export function obsRuntimeBinary(): string {
   const override = process.env.VIGNETTE_OBS_BINARY;
   if (override !== undefined && override !== "") return override;
-  return platformBinary(import.meta.url, "@strangecyan/vignette-obs", "vignette-obs");
+  return platformBinary(import.meta.url, "../../bin", "vignette-obs");
 }
 
 /** What the target was stopped by, if anything. */

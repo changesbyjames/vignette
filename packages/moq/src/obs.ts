@@ -8,8 +8,7 @@
  * ```
  *
  * The relay runs `moq` from `PATH`, or the executable named by `VIGNETTE_MOQ_CLI`. The plugin is
- * a Rust executable (`packages/moq/obs-plugin`) shipped in this platform's
- * `@strangecyan/vignette-moq-obs-<os>-<arch>` package.
+ * a Rust executable (`packages/moq/obs-plugin`) bundled for each supported platform.
  *
  * @module
  */
@@ -18,6 +17,6 @@ import { platformBinary, type ObsPlugin } from "@strangecyan/vignette/obs";
 /** The `moq` plugin for the OBS runtime. Its binary resolves when read. */
 export const moqObs: ObsPlugin = {
   get binary() {
-    return platformBinary(import.meta.url, "@strangecyan/vignette-moq-obs", "vignette-moq-obs");
+    return platformBinary(import.meta.url, "../bin", "vignette-moq-obs");
   },
 };

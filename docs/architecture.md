@@ -34,9 +34,10 @@ Its OBS plugin is a Rust crate (`packages/moq/obs-plugin`) and executable.
 The OBS runtime is Rust: `crates/vignette-obs` (the library: stream types generated from the Zod
 schemas, the obs-websocket client, planner, executor, kernel, built-in OBS plugins and the process
 plugin protocol), `crates/vignette-obs-cli` (the `vignette-obs` binary `obsTarget` runs) and
-`crates/vignette-obs-probe` (the conformance probe plugin). The binaries ship to npm as per-platform
-packages in `npm/`, built by `scripts/native-packages.mjs`. `packages/obs-conformance` measures the
-runtime against recorded behaviour.
+`crates/vignette-obs-probe` (the conformance probe plugin). The release workflow builds the
+executables with `scripts/native-packages.mjs` and bundles them under each npm package's
+`bin/<platform>-<arch>/`. `packages/obs-conformance` measures the runtime against recorded
+behaviour.
 
 The native runtime (`crates/vignette-native`, experimental) replaces OBS: it composites, mixes,
 encodes and publishes a show itself. Programs drive it over its control protocol

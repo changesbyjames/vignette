@@ -2,11 +2,11 @@
 
 An experimental runtime that does for a [Vignette](https://github.com/changesbyjames/vignette) show
 what OBS does, in one process: it follows the show's stream, renders each source through its plugin,
-composites the active scene with wgpu, mixes the sound, and encodes (H.264 and AAC through FFmpeg's
-libraries) and publishes the program to RTMP, RTSP, SRT or a file, and records it. Nothing directs
-what it shows but the stream; a program can drive how it encodes and where it publishes (below). It
-is headless, with an optional preview window. It runs on macOS (arm64, x86_64), Linux (x86_64,
-arm64) and Windows (x86_64).
+composites the active scene with wgpu, mixes the sound, and encodes (H.264 or HEVC and AAC through
+FFmpeg's libraries) and publishes the program to RTMP, RTSP, SRT or a file, and records it. Nothing
+directs what it shows but the stream; a program can drive how it encodes and where it publishes
+(below). It is headless, with an optional preview window. It runs on macOS (arm64, x86_64), Linux
+(x86_64, arm64) and Windows (x86_64).
 
 ```sh
 vignette-native http://127.0.0.1:3000/stream --output rtsp://127.0.0.1:8554/show --preview
@@ -67,6 +67,11 @@ and FFmpeg's LGPL shared libraries beside them, signed on macOS, and checked to 
 nothing from the build machine; archived as `dist/vignette-native-<version>-<target>.tar.gz` (`.zip`
 on Windows) with its SHA-256. The [native workflow](../../.github/workflows/native.yml) builds all
 five targets on their own runners and attaches the archives to a published release.
+
+H.264 remains the default. With a compatible player and destination, pass `--encoder hevc` or set
+`encoding.encoder` to `"hevc"` to try the platform's HEVC encoders in order, then libx265 if
+installed. A specific FFmpeg encoder name still selects just that encoder. All outputs share the
+codec, including recordings. The stats report the encoder that actually opened.
 
 | Target                      | Build on                   | FFmpeg                   | Default H.264 encoder                                   |
 | --------------------------- | -------------------------- | ------------------------ | ------------------------------------------------------- |
@@ -143,6 +148,20 @@ dropped frames, drawing, readback and encoding times, each output's traffic, eac
 rate. Video in 4:2:0 (H.264, HEVC and VP9 in practice) is uploaded as its planes and converted on
 the GPU with the stream's matrix (BT.709 when untagged, as Chromium assumes). Chromium runs one
 renderer process per site, so many text or frame pages share one.
+
+The compositor hands the encoder up to three pending NV12 buffers. The encoder waits for that
+frame's GPU work and copies the rows into FFmpeg's frame. When all three are in use, the compositor
+skips conversion for that tick. Preview and audio continue and the next picture retains its
+timestamp. In the statistics `drawMs` includes submission, `readbackMs` includes the encoder
+thread's wait and copy, and `encodeMs` covers sending video and draining packets. These stages
+overlap across frames.
+
+Decoding is independent of the output codec. On macOS, H.264 inputs with at least 1920 × 1080 pixels
+at probe time try FFmpeg's VideoToolbox device. Other inputs use the software decoder by default.
+Set `VIGNETTE_HW_DECODE=off` to disable device decoding, or `auto` to try H.264 hardware decoding at
+any size through VideoToolbox, D3D11VA on Windows or VAAPI on Linux. FFmpeg negotiates the pixel
+format. The player maps readable hardware frames or transfers them to memory and can fall back to
+software if the device fails. Use `transfer` to skip direct mapping for comparison.
 
 Testing: `cargo test -p vignette-native` (property tests, GPU tests and the randomized engine race
 test; `PROPTEST_CASES=3000` for a soak), the fuzz targets in `crates/vignette-target/fuzz`

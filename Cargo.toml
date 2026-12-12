@@ -26,16 +26,16 @@ default-members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "4.0.0"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT"
 repository = "https://github.com/changesbyjames/vignette"
 
 [workspace.dependencies]
-vignette-obs = { path = "crates/vignette-obs", version = "0.1.0" }
-vignette-native-process = { path = "crates/vignette-native-process", version = "0.1.0" }
-vignette-target = { path = "crates/vignette-target", version = "0.1.0", default-features = false }
+vignette-obs = { path = "crates/vignette-obs", version = "4.0.0" }
+vignette-native-process = { path = "crates/vignette-native-process", version = "4.0.0" }
+vignette-target = { path = "crates/vignette-target", version = "4.0.0", default-features = false }
 base64 = "0.22"
 bytes = "1"
 clap = { version = "4.6", features = ["derive"] }
@@ -44,7 +44,18 @@ futures-util = { version = "0.3", default-features = false, features = ["std", "
 hex = "0.4"
 indexmap = { version = "2", features = ["serde"] }
 regress = "0.10"
-reqwest = { version = "0.13", default-features = false, features = ["stream", "rustls"] }
+# rustls on ring, not aws-lc-rs (a CMake C build): reqwest 0.13 has no ring feature, so it takes no
+# provider and uses the process default, which `vignette_target::tls` installs (ring) when unset.
+reqwest = { version = "0.13", default-features = false, features = [
+  "stream",
+  "rustls-no-provider",
+] }
+rustls = { version = "0.23", default-features = false, features = [
+  "ring",
+  "std",
+  "tls12",
+  "logging",
+] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 sha2 = "0.10"

@@ -189,12 +189,9 @@ fn composite(
         }
         let state = shared.current();
         let started = Instant::now();
-        let encoding = output.outputs.active();
-        let nv12 = compositor.render(&state, encoding);
-        stats.draw.record(started.elapsed().saturating_sub(compositor.last_readback));
-        if nv12.is_some() {
-            stats.readback.record(compositor.last_readback);
-        }
+        let active = output.outputs.active();
+        let nv12 = compositor.render(&state, active);
+        stats.draw.record(started.elapsed());
         stats.frames.fetch_add(1, Relaxed);
         stats.items.store(state.items.len() as u64, Relaxed);
         if let Some(preview) = &preview {
@@ -211,6 +208,10 @@ fn composite(
                 stats.video_dropped.fetch_add(1, Relaxed);
                 tracing::debug!("encoder busy: dropped a frame");
             }
+        } else if active {
+            // The compositor's readback buffers are all in use. Keep the preview and
+            // audio running and preserve the original timestamps on subsequent frames.
+            stats.video_dropped.fetch_add(1, Relaxed);
         }
         frames += 1;
         // Behind by more than a frame: skip to the current one, as a live encoder must.

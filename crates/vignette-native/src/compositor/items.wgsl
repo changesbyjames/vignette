@@ -50,6 +50,7 @@ struct Conversion {
     red: vec4<f32>,
     green: vec4<f32>,
     blue: vec4<f32>,
+    interleaved: f32,
 }
 
 @group(1) @binding(2) var plane_y: texture_2d<f32>;
@@ -59,12 +60,12 @@ struct Conversion {
 
 @fragment
 fn item_yuv_fragment(in: Varyings) -> @location(0) vec4<f32> {
-    let yuv = vec4<f32>(
-        textureSample(plane_y, source_sampler, in.uv).r,
-        textureSample(plane_cb, source_sampler, in.uv).r,
-        textureSample(plane_cr, source_sampler, in.uv).r,
-        1.0,
-    );
+    let chroma = textureSample(plane_cb, source_sampler, in.uv).rg;
+    var cr = chroma.g;
+    if conversion.interleaved < 0.5 {
+        cr = textureSample(plane_cr, source_sampler, in.uv).r;
+    }
+    let yuv = vec4<f32>(textureSample(plane_y, source_sampler, in.uv).r, chroma.r, cr, 1.0);
     let rgb = clamp(vec3<f32>(dot(conversion.red, yuv), dot(conversion.green, yuv), dot(conversion.blue, yuv)), vec3<f32>(0.0), vec3<f32>(1.0));
     return vec4<f32>(rgb, 1.0) * item.opacity;
 }

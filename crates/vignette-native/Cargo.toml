@@ -27,7 +27,7 @@ required-features = ["web"]
 [features]
 default = ["web"]
 ## `browser`, `frame` and `text` sources, through Chromium (CEF). Downloads CEF when building.
-web = ["dep:cef", "dep:semver"]
+web = ["dep:cef", "dep:semver", "dep:objc2-io-surface"]
 
 [dependencies]
 bytemuck = { version = "1", features = ["derive"] }
@@ -60,6 +60,7 @@ wgpu = "30"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
+objc2-io-surface = { version = "0.3", optional = true }
 objc2-app-kit = { version = "0.3", default-features = false, features = [
   "std",
   "NSApplication",

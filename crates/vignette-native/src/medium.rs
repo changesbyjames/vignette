@@ -53,6 +53,26 @@ struct SourceOutputs {
 /// One layer's sources' outputs, by source ID.
 type LayerOutputs = Arc<Mutex<HashMap<String, SourceOutputs>>>;
 
+/// Layer kernels can set up their canvases concurrently with each other and with configure.
+/// Keep the decision, stopping the old workers and installing their replacements under one
+/// lock. Pipeline workers use Shared, Board and Reporting, never this lock, even while joining.
+struct PipelineState {
+    config: ProgramConfig,
+    running: Option<(Pipeline, Canvas)>,
+    canvases: HashMap<String, Canvas>,
+    order: Vec<String>,
+    stacked: bool,
+    closing: bool,
+}
+
+impl PipelineState {
+    fn stop(&mut self) {
+        if let Some((pipeline, _)) = self.running.take() {
+            tokio::task::block_in_place(|| pipeline.stop());
+        }
+    }
+}
+
 /// What every layer shares: the plugins, the GPU, Chromium, and the pipeline that composites,
 /// mixes, encodes and publishes the program, in the bottom layer's canvas.
 pub(crate) struct Program {
@@ -60,22 +80,11 @@ pub(crate) struct Program {
     config: Config,
     shared: Arc<Shared>,
     connection: watch::Sender<Option<Connection>>,
-    /// The pipeline, and the canvas it renders.
-    pipeline: Mutex<Option<(Pipeline, Canvas)>>,
-    /// How the program is encoded and where it goes.
-    program: Mutex<ProgramConfig>,
+    pipeline: Mutex<PipelineState>,
     board: Arc<Board>,
     reporting: Arc<Reporting>,
-    /// Each layer's canvas, once its show is set up.
-    canvases: Mutex<HashMap<String, Canvas>>,
-    /// The layers, bottom first.
-    order: Mutex<Vec<String>>,
     /// Each layer's sources' outputs, for the statistics.
     layers: Arc<Mutex<HashMap<String, LayerOutputs>>>,
-    /// Shutting down: the pipeline is not started again as layers go.
-    closing: AtomicBool,
-    /// Stacking named layers: the pipeline keeps the canvas it started with.
-    stacked: AtomicBool,
 }
 
 impl Program {
@@ -91,18 +100,20 @@ impl Program {
         });
         Arc::new(Self {
             plugins,
-            program: Mutex::new(config.program.clone()),
+            pipeline: Mutex::new(PipelineState {
+                config: config.program.clone(),
+                running: None,
+                canvases: HashMap::new(),
+                order: vec![String::new()],
+                stacked: false,
+                closing: false,
+            }),
             config,
             shared: Shared::new(),
             board: Board::new(connection.clone()),
             connection,
-            pipeline: Mutex::new(None),
             reporting,
-            canvases: Mutex::default(),
-            order: Mutex::new(vec![String::new()]),
             layers,
-            closing: AtomicBool::new(false),
-            stacked: AtomicBool::new(false),
         })
     }
 
@@ -123,11 +134,12 @@ impl Program {
     /// Takes a layer out of the program at once, ahead of its disposal: from now on it renders
     /// nothing into the program, so a new layer under the same ID is its own.
     pub(crate) fn detach(&self, medium: &NativeMedium) {
+        let mut state = self.pipeline.lock().expect("pipeline");
         if medium.attached.swap(false, Ordering::SeqCst) {
             self.shared.remove(&medium.layer);
-            self.canvases.lock().expect("canvases").remove(&medium.layer);
+            state.canvases.remove(&medium.layer);
             self.layers.lock().expect("layers").remove(&medium.layer);
-            self.converge_pipeline();
+            self.converge_pipeline(&mut state);
         }
     }
 
@@ -138,57 +150,43 @@ impl Program {
 
     /// Stacks the layers in `order`, bottom first; the pipeline follows the bottom layer's canvas.
     pub(crate) fn set_order(&self, order: Vec<String>) {
-        if order != [String::new()] {
-            self.stacked.store(true, Ordering::SeqCst);
-        }
-        *self.order.lock().expect("order") = order.clone();
+        let mut state = self.pipeline.lock().expect("pipeline");
+        state.stacked |= order != [String::new()];
+        state.order = order.clone();
         self.shared.set_order(order);
-        self.converge_pipeline();
+        self.converge_pipeline(&mut state);
     }
 
-    /// The canvas of the bottom layer with a show: what the pipeline renders.
-    fn program_canvas(&self) -> Option<Canvas> {
-        let canvases = self.canvases.lock().expect("canvases");
-        self.order.lock().expect("order").iter().find_map(|id| canvases.get(id).cloned())
-    }
-
-    /// Starts the pipeline for the program's canvas, or again for another canvas; the same canvas
-    /// keeps it (and the outputs' connections). A stack's pipeline keeps the canvas it started
-    /// with, the bottom layer's then, so moving or dropping layers never interrupts the outputs;
-    /// every layer is fitted into it.
-    fn converge_pipeline(&self) {
-        if self.closing.load(Ordering::SeqCst) || (self.stacked.load(Ordering::SeqCst) && self.running()) {
+    /// A stack keeps the first canvas so changing layers never interrupts its outputs.
+    /// A single show follows its canvas across setups.
+    fn converge_pipeline(&self, state: &mut PipelineState) {
+        if state.closing || (state.stacked && state.running.is_some()) {
             return;
         }
-        let Some(canvas) = self.program_canvas() else { return };
-        let same = self
-            .pipeline
-            .lock()
-            .expect("pipeline")
-            .as_ref()
-            .is_some_and(|(_, running)| serde_json::to_value(running).ok() == serde_json::to_value(&canvas).ok());
-        if !same {
-            self.stop_pipeline();
-            self.start_pipeline(&canvas);
+        let Some(canvas) = state.order.iter().find_map(|id| state.canvases.get(id)) else { return };
+        if let Some((_, running)) = &state.running
+            && (running.width, running.height, running.frame_rate) == (canvas.width, canvas.height, canvas.frame_rate)
+        {
+            return;
         }
+        let canvas = canvas.clone();
+        self.replace_pipeline(state, canvas);
     }
 
-    /// Encodes and publishes as `config` says from now on. Another encoding starts the pipeline
-    /// again (the outputs reconnect); other outputs only open and close outputs.
+    /// Only an encoding change restarts the pipeline. Output changes keep the encoder.
     pub(crate) fn configure(&self, config: ProgramConfig) {
-        let encoding_changed = {
-            let mut program = self.program.lock().expect("program");
-            let changed = program.encoding != config.encoding;
-            *program = config.clone();
-            changed
-        };
-        let canvas = self.pipeline.lock().expect("pipeline").as_ref().map(|(_, canvas)| canvas.clone());
-        let Some(canvas) = canvas else { return };
+        let mut state = self.pipeline.lock().expect("pipeline");
+        if state.closing {
+            return;
+        }
+        let encoding_changed = state.config.encoding != config.encoding;
+        state.config = config;
+        let Some((pipeline, canvas)) = &state.running else { return };
         if encoding_changed {
-            self.stop_pipeline();
-            self.start_pipeline(&canvas);
-        } else if let Some((pipeline, _)) = self.pipeline.lock().expect("pipeline").as_ref() {
-            pipeline.set_outputs(&config.outputs);
+            let canvas = canvas.clone();
+            self.replace_pipeline(&mut state, canvas);
+        } else {
+            pipeline.set_outputs(&state.config.outputs);
         }
     }
 
@@ -219,41 +217,30 @@ impl Program {
         self.reporting.interval_ms.store(millis, Ordering::Relaxed);
     }
 
-    fn start_pipeline(&self, canvas: &Canvas) {
-        let program = self.program.lock().expect("program").clone();
+    fn replace_pipeline(&self, state: &mut PipelineState, canvas: Canvas) {
+        state.stop();
         let pipeline = Pipeline::start(
             &self.config.gpu,
             &self.shared,
-            canvas,
-            program.encoding.as_ref(),
+            &canvas,
+            state.config.encoding.as_ref(),
             &self.board,
             self.config.preview.clone(),
             &self.reporting,
         );
-        pipeline.set_outputs(&program.outputs);
-        *self.pipeline.lock().expect("pipeline") = Some((pipeline, canvas.clone()));
+        pipeline.set_outputs(&state.config.outputs);
         self.shared.set_layout(Some([canvas.width, canvas.height]));
-    }
-
-    fn stop_pipeline(&self) {
-        let running = self.pipeline.lock().expect("pipeline").take();
-        if let Some((pipeline, _)) = running {
-            tokio::task::block_in_place(|| pipeline.stop());
-        }
-    }
-
-    fn running(&self) -> bool {
-        self.pipeline.lock().expect("pipeline").is_some()
+        state.running = Some((pipeline, canvas));
     }
 
     /// Keeps the pipeline as it is while the layers are disposed for good.
     pub(crate) fn close(&self) {
-        self.closing.store(true, Ordering::SeqCst);
+        self.pipeline.lock().expect("pipeline").closing = true;
     }
 
     /// Stops the pipeline (finishing the outputs) and the plugins, once every layer is disposed.
     pub(crate) async fn shutdown(&self) {
-        self.stop_pipeline();
+        self.pipeline.lock().expect("pipeline").stop();
         self.shared.set_order(Vec::new());
         for plugin in &self.config.plugins {
             plugin.shutdown().await;
@@ -338,9 +325,6 @@ impl Medium for NativeMedium {
             return;
         }
         let program = &self.program;
-        if self.attached() {
-            program.canvases.lock().expect("canvases").insert(self.layer.clone(), setup.canvas.clone());
-        }
         *self.host.write().expect("host") = Some(Arc::new(Host {
             show: setup.id.clone(),
             canvas: setup.canvas.clone(),
@@ -351,12 +335,14 @@ impl Medium for NativeMedium {
             #[cfg(feature = "web")]
             web: program.config.web.clone(),
         }));
-        if !self.attached() {
+        let mut state = program.pipeline.lock().expect("pipeline");
+        if !self.attached() || state.closing {
             return;
         }
+        state.canvases.insert(self.layer.clone(), setup.canvas.clone());
         // A new show starts empty; the same canvas keeps the pipeline, another starts over.
         program.shared.publish(&self.layer, LayerRender { canvas: self.canvas(), ..LayerRender::default() });
-        program.converge_pipeline();
+        program.converge_pipeline(&mut state);
     }
 
     fn admit(&self, snapshot: &Snapshot) -> Result<(), String> {
@@ -395,9 +381,14 @@ impl Medium for NativeMedium {
     fn render(&self, snapshot: Arc<Snapshot>, live: HashMap<String, ()>) -> BoxFuture<'static, Result<(), String>> {
         let live: HashSet<&str> = live.keys().map(String::as_str).collect();
         let state = self.render_state(&snapshot, &live);
-        let attached = self.attached();
-        let revision = if attached { self.program.shared.publish(&self.layer, state) } else { 0 };
-        let running = attached && self.program.running();
+        // Check attachment and publish together so a detached layer cannot overwrite its replacement.
+        let (revision, running) = {
+            let pipeline = self.program.pipeline.lock().expect("pipeline");
+            if !self.attached() || pipeline.closing {
+                return Box::pin(async { Ok(()) });
+            }
+            (self.program.shared.publish(&self.layer, state), pipeline.running.is_some())
+        };
         let mut rendered = self.program.shared.rendered.subscribe();
         let shown_revision = snapshot.revision;
         Box::pin(async move {

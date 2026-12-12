@@ -151,6 +151,7 @@ pub fn serve_fetcher(base: Option<String>) -> AssetFetcher {
 
 #[cfg(feature = "sse")]
 fn serve_fetcher_with(base: Option<String>, connect: std::time::Duration, read: std::time::Duration) -> AssetFetcher {
+    crate::tls::install_default_provider();
     let client = reqwest::Client::builder()
         .connect_timeout(connect)
         .read_timeout(read)
