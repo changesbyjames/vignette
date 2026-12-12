@@ -44,7 +44,10 @@ futures-util = { version = "0.3", default-features = false, features = ["std", "
 hex = "0.4"
 indexmap = { version = "2", features = ["serde"] }
 regress = "0.10"
-reqwest = { version = "0.13", default-features = false, features = ["stream", "rustls"] }
+# rustls on ring, not aws-lc-rs (a CMake C build): reqwest 0.13 has no ring feature, so it takes no
+# provider and uses the process default, which `vignette_target::tls` installs (ring) when unset.
+reqwest = { version = "0.13", default-features = false, features = ["stream", "rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 sha2 = "0.10"

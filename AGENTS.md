@@ -98,6 +98,12 @@ need a GPU; `scripts/native-bench.mjs` measures scaling and `crates/vignette-tar
 cargo-fuzz targets for the stream (nightly). `packages/moq/relay` is the MoQ relay both `moq`
 plugins share.
 
+The Rust crates use rustls on `ring`, never `aws-lc-rs` (a slow CMake build for every dependent):
+keep `default-features = false` on rustls and on anything that would enable a provider. reqwest
+takes none (`rustls-no-provider`) and uses the process default, so every TLS client calls
+`vignette_target::tls::install_default_provider()` first, which installs `ring` unless the program
+already installed a provider. `cargo tree -e features -i aws-lc-rs --workspace` must stay empty.
+
 `packages/moq` (`@strangecyan/vignette-moq`) and `examples/*` use only `@strangecyan/vignette`'s
 public entries, like any other consumer. So does `packages/obs-conformance` (private), the black-box
 harness that measures any OBS runtime process against recorded fixtures; see its README.

@@ -12,6 +12,8 @@ pub mod serve;
 pub mod status;
 pub mod stream;
 pub mod text_page;
+#[cfg(feature = "tls")]
+pub mod tls;
 
 pub use status::TargetStatus;
 

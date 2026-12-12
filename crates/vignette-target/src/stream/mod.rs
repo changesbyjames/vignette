@@ -257,6 +257,7 @@ async fn follow_websocket(url: &str, sender: &mpsc::Sender<Result<StreamMessage,
     use futures_util::StreamExt;
     use tokio_tungstenite::tungstenite::Message;
 
+    crate::tls::install_default_provider();
     let (mut socket, _) = match tokio_tungstenite::connect_async(url).await {
         Ok(connected) => connected,
         Err(error) => return Ended::Retry(error.to_string()),
