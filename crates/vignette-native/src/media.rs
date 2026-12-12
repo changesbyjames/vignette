@@ -185,6 +185,13 @@ fn play(
         None => None,
     };
 
+    // For example, a sound-only placement of a camera with no audio track. With no decoder
+    // the queue can never fill and the loop would spin without reading a packet. Live inputs
+    // retry after the usual delay, so a publisher can come back with the missing track.
+    if video.is_none() && audio.is_none() {
+        return Err(ffmpeg::Error::StreamNotFound);
+    }
+
     let mut start = Instant::now();
     let mut origin: Option<f64> = None;
     let mut queue: VecDeque<(Instant, Pending)> = VecDeque::new();
