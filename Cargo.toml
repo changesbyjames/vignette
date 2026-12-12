@@ -3,6 +3,21 @@ resolver = "3"
 members = [
   "crates/vignette-obs",
   "crates/vignette-target",
+  "crates/vignette-native",
+  "crates/vignette-native-process",
+  "crates/vignette-obs-cli",
+  "crates/vignette-obs-probe",
+  "packages/moq/obs-plugin",
+  "packages/moq/relay",
+  "packages/moq/native-plugin",
+  "xtask",
+]
+# vignette-native (and the native moq plugin) need FFmpeg's libraries and download CEF: build
+# them with `-p`.
+default-members = [
+  "crates/vignette-obs",
+  "crates/vignette-target",
+  "crates/vignette-native-process",
   "crates/vignette-obs-cli",
   "crates/vignette-obs-probe",
   "packages/moq/obs-plugin",
@@ -19,6 +34,7 @@ repository = "https://github.com/changesbyjames/vignette"
 
 [workspace.dependencies]
 vignette-obs = { path = "crates/vignette-obs", version = "0.1.0" }
+vignette-native-process = { path = "crates/vignette-native-process", version = "0.1.0" }
 vignette-target = { path = "crates/vignette-target", version = "0.1.0", default-features = false }
 base64 = "0.22"
 bytes = "1"

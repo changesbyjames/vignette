@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { TargetStatus } from "./status.js";
 
-// The status a Rust runtime (`vignette-obs`) writes as one JSON line, as its
+// The status a Rust runtime (`vignette-obs`, `vignette-native`) writes as one JSON line, as its
 // child-process drivers read it: `TargetStatus` with each error as its message.
 
 /** One status line the runtime writes, as `TargetStatus` with errors as their messages. */

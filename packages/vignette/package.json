@@ -45,6 +45,10 @@
       "types": "./dist/obs/testing.d.ts",
       "default": "./dist/obs/testing.js"
     },
+    "./native": {
+      "types": "./dist/native/index.d.ts",
+      "default": "./dist/native/index.js"
+    },
     "./frame": {
       "types": "./dist/frame/index.d.ts",
       "default": "./dist/frame/index.js"

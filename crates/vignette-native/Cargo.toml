@@ -1,0 +1,102 @@
+[package]
+name = "vignette-native"
+description = "An experimental native runtime for Vignette shows: composite, mix, encode and publish, without OBS."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "vignette-native"
+path = "src/main.rs"
+
+# The CEF subprocess executable, copied into the app bundle's helper apps.
+[[bin]]
+name = "vignette-native-helper"
+path = "src/bin/helper.rs"
+required-features = ["web"]
+
+# Assembles target/<profile>/vignette-native.app: the executable, CEF's framework and the helpers.
+[[bin]]
+name = "vignette-native-bundle"
+path = "src/bin/bundle.rs"
+required-features = ["web"]
+
+[features]
+default = ["web"]
+## `browser`, `frame` and `text` sources, through Chromium (CEF). Downloads CEF when building.
+web = ["dep:cef", "dep:semver"]
+
+[dependencies]
+bytemuck = { version = "1", features = ["derive"] }
+cef = { version = "158.0.0", optional = true, default-features = false, features = [
+  "accelerated_osr",
+  "build-util",
+] }
+clap.workspace = true
+ffmpeg-next = "9.1"
+futures-util.workspace = true
+image = { version = "0.25", default-features = false, features = [
+  "png",
+  "jpeg",
+  "webp",
+  "gif",
+  "bmp",
+] }
+indexmap.workspace = true
+pollster = "0.4"
+semver = { version = "1", optional = true }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+vignette-native-process.workspace = true
+vignette-target = { workspace = true, features = ["sse", "websocket-stream"] }
+wgpu = "30"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+  "std",
+  "NSApplication",
+  "NSEvent",
+  "NSGraphics",
+  "NSResponder",
+  "NSRunningApplication",
+  "NSView",
+  "NSWindow",
+  "objc2-core-foundation",
+] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+  "std",
+  "NSDate",
+  "NSGeometry",
+  "NSRunLoop",
+  "NSString",
+] }
+
+[dev-dependencies]
+proptest = "1"
+tokio = { workspace = true, features = ["test-util"] }
+
+# The preview window off macOS. Its X11 and Wayland libraries load at run time, so a headless
+# runtime needs neither.
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+winit = { version = "0.30", default-features = false, features = [
+  "rwh_06",
+  "x11",
+  "wayland",
+  "wayland-dlopen",
+  "wayland-csd-adwaita",
+] }
+
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

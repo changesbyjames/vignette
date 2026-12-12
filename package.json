@@ -28,7 +28,8 @@
     "publish:check": "node scripts/check-docs.mjs && node scripts/check-npm-package.mjs",
     "publish:npm": "node scripts/publish-npm-package.mjs",
     "ready": "pnpm build && pnpm typecheck && pnpm test && pnpm lint && pnpm format:check && pnpm publish:check && pnpm test:e2e",
-    "build:native": "node scripts/native-packages.mjs build"
+    "build:native": "node scripts/native-packages.mjs build",
+    "dist:native": "node scripts/native-dist.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.61.1",

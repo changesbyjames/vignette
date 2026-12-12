@@ -66,6 +66,7 @@ One package, Node 22 or newer. Subpath exports keep each environment's code sepa
 | `@strangecyan/vignette/dom`         | `domTarget` for pages without React, the built-in plugins (`colorDom`, …)                                       | browsers                           |
 | `@strangecyan/vignette/obs`         | `obsTarget`, which runs the Rust OBS runtime; `ObsPlugin`, `platformBinary`                                     | Node, Bun, Electron main           |
 | `@strangecyan/vignette/obs/testing` | `FakeObs`, an in-memory OBS for testing OBS runtimes and tools                                                  | Node                               |
+| `@strangecyan/vignette/native`      | `nativeTarget`, which runs the experimental native runtime (no OBS) and configures its outputs                  | Node, Bun, Electron main           |
 | `@strangecyan/vignette/frame`       | `frame`, for shows to import                                                                                    | Node and browsers                  |
 | `@strangecyan/vignette/frame/mount` | `mountFrames`, the frame page's entry; `bundle` imports it                                                      | browsers                           |
 | `@strangecyan/vignette/bundle`      | `bundle()`: frames page, frame bundle, hashed assets; `scanAssets`                                              | Node                               |

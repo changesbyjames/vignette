@@ -1,0 +1,24 @@
+[package]
+name = "vignette-moq-native"
+description = "The Vignette `moq` source kind for the native runtime: the moq CLI's relay, played with FFmpeg."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "vignette-native-moq"
+path = "src/main.rs"
+
+[dependencies]
+serde_json.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+vignette-moq-relay = { path = "../relay" }
+vignette-native = { path = "../../../crates/vignette-native" }
+vignette-target.workspace = true
+
+[lints]
+workspace = true

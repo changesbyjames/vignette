@@ -1,6 +1,6 @@
 //! One side of a JSON-RPC 2.0 conversation over a stream of newline-delimited JSON, as process
-//! plugins speak it with a runtime (`vignette_obs::process_plugin`): calls in either direction, each
-//! answered by ID.
+//! plugins speak it with the runtimes (`vignette_obs::process_plugin`,
+//! `vignette_native_process::plugin`): calls in either direction, each answered by ID.
 
 use std::collections::HashMap;
 use std::future::Future;

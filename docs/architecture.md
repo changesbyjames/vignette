@@ -22,6 +22,7 @@ under `src/`.
 | `react`           | `<Stream>`, `<Stage>`, hooks and the built-in React views                                    | `@strangecyan/vignette/react`                                      |
 | `dom`             | `domTarget` and the built-in DOM plugins                                                     | `@strangecyan/vignette/dom`                                        |
 | `obs`             | `obsTarget`, which runs the Rust OBS runtime as a child process; `FakeObs`                   | `@strangecyan/vignette/obs`, `@strangecyan/vignette/obs/testing`   |
+| `native`          | `nativeTarget`, which runs the native runtime as a supervised child process                  | `@strangecyan/vignette/native`                                     |
 | `frame`           | `frame()` for shows; `mountFrames`, the frame page's entry (`frames.js` only)                | `@strangecyan/vignette/frame`, `@strangecyan/vignette/frame/mount` |
 | `bundle`          | `bundle()`, `scanAssets`, the `frames.html` template                                         | `@strangecyan/vignette/bundle`                                     |
 | `vite`, `cli`     | the Vite plugin and the `vignette` command                                                   | `@strangecyan/vignette/vite`, bin                                  |
@@ -36,6 +37,14 @@ plugin protocol), `crates/vignette-obs-cli` (the `vignette-obs` binary `obsTarge
 `crates/vignette-obs-probe` (the conformance probe plugin). The binaries ship to npm as per-platform
 packages in `npm/`, built by `scripts/native-packages.mjs`. `packages/obs-conformance` measures the
 runtime against recorded behaviour.
+
+The native runtime (`crates/vignette-native`, experimental) replaces OBS: it composites, mixes,
+encodes and publishes a show itself. Programs drive it over its control protocol
+(`vignette-native - --control`): `nativeTarget` from TypeScript, `vignette-native-process`
+(`NativeProcess`) from Rust. Both supervise it, start it again with the show replayed when it dies,
+and set its encoding and outputs (streams and recordings) while it runs. Its process plugins name a
+native input per source; `vignette-native-process::plugin` is their side, and one executable can
+serve both runtimes.
 
 ## Boundaries
 

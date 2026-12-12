@@ -59,6 +59,22 @@ const boundaryOverrides = [
     },
   },
   {
+    files: [`${src}/native/**`],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            intoDirectories(
+              ["obs", "dom", "react"],
+              "The native target must not import the OBS target or browser targets.",
+            ),
+          ],
+        },
+      ],
+    },
+  },
+  {
     // The browser media layer both browser targets share: Web Audio and delayed pictures.
     files: [`${src}/web-media/**`],
     rules: {
@@ -84,7 +100,10 @@ const boundaryOverrides = [
         {
           patterns: [
             nodeBuiltins,
-            intoDirectories(["obs"], "Browser targets must not import the OBS target."),
+            intoDirectories(
+              ["obs", "native"],
+              "Browser targets must not import the OBS or native targets.",
+            ),
           ],
         },
       ],
