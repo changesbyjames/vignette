@@ -49,6 +49,10 @@ impl Decoder {
         self.inner.flush();
     }
 
+    pub(super) fn send_eof(&mut self) -> Result<(), ffmpeg::Error> {
+        self.inner.send_eof()
+    }
+
     pub(super) fn send_packet(&mut self, packet: &ffmpeg::Packet) -> Result<(), ffmpeg::Error> {
         if self.fallback.is_some() && self.reported.is_none() && packet.is_key() {
             self.inner.skip_frame(ffmpeg::Discard::Default);

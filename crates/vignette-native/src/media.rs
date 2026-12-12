@@ -145,14 +145,54 @@ enum Played {
 struct VideoDecoding {
     index: usize,
     decoder: decode::Decoder,
+    decoded: ffmpeg::frame::Video,
     scaler: Option<ffmpeg::software::scaling::Context>,
     time_base: f64,
+    frame_seconds: f64,
 }
 
 struct AudioDecoding {
     index: usize,
     decoder: ffmpeg::decoder::Audio,
+    decoded: ffmpeg::frame::Audio,
     time_base: f64,
+}
+
+impl VideoDecoding {
+    fn receive(&mut self, queue: &mut PresentationQueue, context: &SourceContext) {
+        while self.decoder.receive_frame(&mut self.decoded).is_ok() {
+            let time = self.decoded.timestamp().or(self.decoded.pts()).unwrap_or(0) as f64 * self.time_base;
+            let duration = self.decoded.packet().duration as f64 * self.time_base;
+            let duration = if duration > 0.0 { duration } else { self.frame_seconds };
+            // Video::clone copies all pixels. Transfer the decoder's reference instead.
+            let picture = std::mem::replace(&mut self.decoded, ffmpeg::frame::Video::empty());
+            queue.push(time, duration, Pending::Picture(picture), context);
+        }
+    }
+}
+
+impl AudioDecoding {
+    fn receive(&mut self, queue: &mut PresentationQueue, context: &SourceContext) {
+        while self.decoder.receive_frame(&mut self.decoded).is_ok() {
+            let time = self.decoded.timestamp().or(self.decoded.pts()).unwrap_or(0) as f64 * self.time_base;
+            let Some((mut samples, channels, rate)) = to_f32(&self.decoded) else { continue };
+            if rate == 0 {
+                continue;
+            }
+            // Some containers describe a partial final AAC frame. The decoded buffer
+            // includes padding. Only trust sample-accurate durations, so a coarse
+            // millisecond time base cannot shave samples off every block.
+            let ticks = self.decoded.packet().duration;
+            if !queue.live && ticks > 0 && self.time_base * f64::from(rate) <= 1.0 {
+                let frames = (ticks as f64 * self.time_base * f64::from(rate)).round() as usize;
+                if frames > 0 && frames < self.decoded.samples() {
+                    samples.truncate(frames * channels);
+                }
+            }
+            let duration = (samples.len() / channels) as f64 / f64::from(rate);
+            queue.push(time, duration, Pending::Sound(samples, channels, rate), context);
+        }
+    }
 }
 
 /// A decoded frame waiting for its time.
@@ -215,11 +255,14 @@ fn play(
         match input.streams().best(ffmpeg::media::Type::Video) {
             Some(stream) => {
                 let decoder = decode::Decoder::open(stream.parameters())?;
+                let rate = f64::from(stream.avg_frame_rate());
                 Some(VideoDecoding {
                     index: stream.index(),
                     decoder,
+                    decoded: ffmpeg::frame::Video::empty(),
                     scaler: None,
                     time_base: f64::from(stream.time_base()),
+                    frame_seconds: if rate.is_finite() && rate > 0.0 { rate.recip() } else { 1.0 / 30.0 },
                 })
             }
             None => None,
@@ -230,7 +273,12 @@ fn play(
     let audio = match input.streams().best(ffmpeg::media::Type::Audio) {
         Some(stream) => {
             let decoder = ffmpeg::codec::context::Context::from_parameters(stream.parameters())?.decoder().audio()?;
-            Some(AudioDecoding { index: stream.index(), decoder, time_base: f64::from(stream.time_base()) })
+            Some(AudioDecoding {
+                index: stream.index(),
+                decoder,
+                decoded: ffmpeg::frame::Audio::empty(),
+                time_base: f64::from(stream.time_base()),
+            })
         }
         None => None,
     };
@@ -280,8 +328,6 @@ fn present(
     let live = matches!(packets, Packets::Live(_));
     let mut queue = PresentationQueue::new(live);
     let mut ended = false;
-    let mut decoded_video = ffmpeg::frame::Video::empty();
-    let mut decoded_audio = ffmpeg::frame::Audio::empty();
     let mut interrupt: Option<Control> = None;
     loop {
         let command = interrupt.take().or_else(|| match control.try_recv() {
@@ -296,7 +342,8 @@ fn present(
                     context.audio().clear();
                     return Ok(Played::Ended);
                 };
-                restart(input, video.as_mut(), audio.as_mut(), context);
+                context.audio().clear();
+                rewind(input, video.as_mut(), audio.as_mut())?;
                 queue = PresentationQueue::new(live);
                 ended = false;
                 continue;
@@ -309,6 +356,19 @@ fn present(
                 Ok(packet) => packet,
                 Err(RecvTimeoutError::Timeout) => continue,
                 Err(RecvTimeoutError::Disconnected) => {
+                    // File EOF is not decoder EOF. Collect delayed pictures (including
+                    // reordered B-frames) and sound on their original presentation clock.
+                    // Live disconnects keep their own reconnect and interruption policy.
+                    if !live {
+                        if let Some(video) = &mut video {
+                            video.decoder.send_eof()?;
+                            video.receive(&mut queue, context);
+                        }
+                        if let Some(audio) = &mut audio {
+                            audio.decoder.send_eof()?;
+                            audio.receive(&mut queue, context);
+                        }
+                    }
                     ended = true;
                     continue;
                 }
@@ -316,23 +376,12 @@ fn present(
             let index = packet.stream();
             if let Some(video) = video.as_mut().filter(|video| video.index == index) {
                 if video.decoder.send_packet(&packet).is_ok() {
-                    while video.decoder.receive_frame(&mut decoded_video).is_ok() {
-                        let time =
-                            decoded_video.timestamp().or(decoded_video.pts()).unwrap_or(0) as f64 * video.time_base;
-                        // Video::clone copies all pixels. Transfer the decoder's reference instead.
-                        let picture = std::mem::replace(&mut decoded_video, ffmpeg::frame::Video::empty());
-                        queue.push(time, Pending::Picture(picture), context);
-                    }
+                    video.receive(&mut queue, context);
                 }
             } else if let Some(audio) = audio.as_mut().filter(|audio| audio.index == index)
                 && audio.decoder.send_packet(&packet).is_ok()
             {
-                while audio.decoder.receive_frame(&mut decoded_audio).is_ok() {
-                    let time = decoded_audio.timestamp().or(decoded_audio.pts()).unwrap_or(0) as f64 * audio.time_base;
-                    if let Some((samples, channels, rate)) = to_f32(&decoded_audio) {
-                        queue.push(time, Pending::Sound(samples, channels, rate), context);
-                    }
-                }
+                audio.receive(&mut queue, context);
             }
             continue;
         }
@@ -345,9 +394,12 @@ fn present(
                 return Ok(Played::Ended);
             };
             if *looping {
-                // Seamless: keep what the mixer has buffered and carry on from the end.
-                rewind(input, video.as_mut(), audio.as_mut());
-                queue = PresentationQueue::new(live);
+                // Decode ahead without replacing the last picture before its interval
+                // is over. Stay on the same clock, including sound already in the mixer.
+                let start = queue.file_end.ok_or(ffmpeg::Error::InvalidData)?;
+                rewind(input, video.as_mut(), audio.as_mut())?;
+                queue = PresentationQueue::new(false);
+                queue.start = start.max(Instant::now());
                 ended = false;
                 continue;
             }
@@ -377,6 +429,8 @@ struct PresentationQueue {
     pending: VecDeque<(Instant, Pending)>,
     origin: Option<f64>,
     start: Instant,
+    /// End of the last decoded file sample, before subtracting audio prebuffer.
+    file_end: Option<Instant>,
     latest_picture: Option<Instant>,
     latest_sound: Option<Instant>,
 }
@@ -388,6 +442,7 @@ impl PresentationQueue {
             pending: VecDeque::new(),
             origin: None,
             start: Instant::now(),
+            file_end: None,
             latest_picture: None,
             latest_sound: None,
         }
@@ -411,7 +466,7 @@ impl PresentationQueue {
         pictures < MAX_PICTURES && ((video && behind(self.latest_picture)) || (audio && behind(self.latest_sound)))
     }
 
-    fn push(&mut self, time: f64, frame: Pending, context: &SourceContext) {
+    fn push(&mut self, time: f64, duration: f64, frame: Pending, context: &SourceContext) {
         let now = Instant::now();
         // A publisher can reset its clock without ending the connection. Never sleep for
         // a jump in timestamps or spend minutes playing every frame immediately.
@@ -431,6 +486,12 @@ impl PresentationQueue {
             time
         });
         let pts = self.start + Duration::from_secs_f64((time - origin).max(0.0));
+        if !self.live
+            && let Ok(span) = Duration::try_from_secs_f64(duration)
+            && let Some(end) = pts.checked_add(span)
+        {
+            self.file_end = Some(self.file_end.map_or(end, |last| last.max(end)));
+        }
         let due = match &frame {
             Pending::Picture(_) => {
                 self.latest_picture = Some(self.latest_picture.map_or(pts, |latest| latest.max(pts)));
@@ -447,30 +508,20 @@ impl PresentationQueue {
     }
 }
 
-/// Seeks to the start and drops what is buffered.
-fn restart(
-    input: &mut ffmpeg::format::context::Input,
-    video: Option<&mut VideoDecoding>,
-    audio: Option<&mut AudioDecoding>,
-    context: &SourceContext,
-) {
-    rewind(input, video, audio);
-    context.audio().clear();
-}
-
 /// Seeks to the start.
 fn rewind(
     input: &mut ffmpeg::format::context::Input,
     video: Option<&mut VideoDecoding>,
     audio: Option<&mut AudioDecoding>,
-) {
-    let _ = input.seek(0, ..);
+) -> Result<(), ffmpeg::Error> {
+    input.seek(0, ..)?;
     if let Some(video) = video {
         video.decoder.flush();
     }
     if let Some(audio) = audio {
         audio.decoder.flush();
     }
+    Ok(())
 }
 
 /// Sleeps until `due`, unless told to stop or restart meanwhile.
