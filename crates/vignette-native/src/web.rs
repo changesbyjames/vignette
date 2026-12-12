@@ -15,17 +15,18 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError};
-use std::time::Duration;
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
 
 use cef::{
-    App, AudioHandler, AudioParameters, Browser, BrowserSettings, Client, CommandLine, ImplApp, ImplAudioHandler,
-    ImplBrowser, ImplBrowserHost, ImplClient, ImplCommandLine, ImplFrame, ImplLifeSpanHandler, ImplLoadHandler,
-    ImplRenderHandler, LifeSpanHandler, LoadHandler, PaintElementType, RenderHandler, ScreenInfo, WindowInfo, WrapApp,
-    WrapAudioHandler, WrapClient, WrapLifeSpanHandler, WrapLoadHandler, WrapRenderHandler, wrap_app,
-    wrap_audio_handler, wrap_client, wrap_life_span_handler, wrap_load_handler, wrap_render_handler,
+    App, AudioHandler, AudioParameters, Browser, BrowserProcessHandler, BrowserSettings, Client, CommandLine, ImplApp,
+    ImplAudioHandler, ImplBrowser, ImplBrowserHost, ImplBrowserProcessHandler, ImplClient, ImplCommandLine, ImplFrame,
+    ImplLifeSpanHandler, ImplLoadHandler, ImplRenderHandler, LifeSpanHandler, LoadHandler, PaintElementType,
+    RenderHandler, ScreenInfo, WindowInfo, WrapApp, WrapAudioHandler, WrapBrowserProcessHandler, WrapClient,
+    WrapLifeSpanHandler, WrapLoadHandler, WrapRenderHandler, wrap_app, wrap_audio_handler,
+    wrap_browser_process_handler, wrap_client, wrap_life_span_handler, wrap_load_handler, wrap_render_handler,
 };
 
 use cef::rc::Rc as _;
@@ -34,8 +35,63 @@ use crate::audio::AudioOutput;
 use crate::gpu::Gpu;
 use crate::video::{CpuFrame, PixelFormat, VideoFrame, VideoOutput};
 
-/// How often the main thread pumps CEF and reads commands.
+/// Poll interval for external hosts and for the final CEF shutdown drain.
 pub const PUMP_INTERVAL: Duration = Duration::from_millis(4);
+
+/// CEF scheduling callbacks can omit work. Keep a fallback pump even with no requests.
+const MAX_PUMP_INTERVAL: Duration = Duration::from_millis(33);
+
+/// Chromium can schedule work from any thread, including during a pump. Only wake the
+/// main thread here. Calling into CEF while holding this lock could deadlock or re-enter.
+#[derive(Debug, Default)]
+struct Pump {
+    work: Mutex<Work>,
+    wake: Condvar,
+}
+
+#[derive(Debug, Default)]
+struct Work {
+    immediate: bool,
+    timer: Option<Instant>,
+}
+
+impl Pump {
+    fn schedule(&self, delay_ms: i64) {
+        let mut work = self.work.lock().expect("CEF schedule");
+        if delay_ms <= 0 {
+            if work.immediate {
+                return;
+            }
+            work.immediate = true;
+        } else {
+            // A new delayed request replaces the timer, never an immediate wake.
+            let due = Instant::now() + Duration::from_millis(delay_ms as u64).min(MAX_PUMP_INTERVAL);
+            let old = work.timer.replace(due);
+            if work.immediate || old.is_some_and(|t| t <= due) {
+                return;
+            }
+        }
+        self.wake.notify_one();
+    }
+
+    fn begin(&self) {
+        let mut work = self.work.lock().expect("CEF schedule");
+        work.immediate = false;
+        if work.timer.is_some_and(|t| t <= Instant::now()) {
+            work.timer = None;
+        }
+    }
+
+    fn wait(&self, limit: Duration) {
+        let fallback = Instant::now() + limit.min(MAX_PUMP_INTERVAL);
+        let mut work = self.work.lock().expect("CEF schedule");
+        while !work.immediate {
+            let due = work.timer.map_or(fallback, |t| t.min(fallback));
+            let Some(left) = due.checked_duration_since(Instant::now()) else { break };
+            (work, _) = self.wake.wait_timeout(work, left).expect("wait for CEF");
+        }
+    }
+}
 
 /// Why Chromium is not available.
 #[derive(Debug, thiserror::Error)]
@@ -80,6 +136,7 @@ enum Command {
 pub struct WebHost {
     commands: Sender<Command>,
     waiting: Arc<AtomicBool>,
+    pump: Arc<Pump>,
     next: Arc<AtomicU64>,
 }
 
@@ -87,6 +144,7 @@ impl WebHost {
     fn send(&self, command: Command) {
         if self.commands.send(command).is_ok() {
             self.waiting.store(true, Ordering::Release);
+            self.pump.schedule(0);
         }
     }
 
@@ -146,6 +204,7 @@ impl Drop for Page {
 pub struct Chromium {
     commands: Receiver<Command>,
     waiting: Arc<AtomicBool>,
+    pump: Arc<Pump>,
     gpu: Gpu,
     pages: HashMap<u64, Open>,
     open_count: Rc<Cell<usize>>,
@@ -157,7 +216,8 @@ pub fn start(gpu: Gpu, dir: &Path) -> Result<(WebHost, Chromium), WebError> {
     load_framework()?;
     let _ = cef::api_hash(cef::sys::CEF_API_VERSION_LAST, 0);
     let args = cef::args::Args::new();
-    let mut app = AppBuilder::build();
+    let pump = Arc::new(Pump::default());
+    let mut app = AppBuilder::new(Arc::clone(&pump));
     let code = cef::execute_process(Some(args.as_main_args()), Some(&mut app), std::ptr::null_mut());
     if code >= 0 {
         // Run as a CEF subprocess: it has done its work.
@@ -184,10 +244,11 @@ pub fn start(gpu: Gpu, dir: &Path) -> Result<(WebHost, Chromium), WebError> {
     let (commands, receiver) = std::sync::mpsc::channel();
     let waiting = Arc::new(AtomicBool::new(false));
     Ok((
-        WebHost { commands, waiting: Arc::clone(&waiting), next: Arc::new(AtomicU64::new(1)) },
+        WebHost { commands, waiting: Arc::clone(&waiting), pump: Arc::clone(&pump), next: Arc::new(AtomicU64::new(1)) },
         Chromium {
             commands: receiver,
             waiting,
+            pump,
             gpu,
             pages: HashMap::new(),
             open_count: Rc::new(Cell::new(0)),
@@ -267,15 +328,22 @@ impl Chromium {
     /// shuts CEF down.
     pub fn run(mut self) {
         while self.step() {
-            std::thread::sleep(PUMP_INTERVAL);
+            self.wait(None);
         }
         self.finish();
+    }
+
+    /// Sleep until the next CEF request or host command. An embedding event loop can
+    /// impose a shorter maximum wait, for example to service native preview events.
+    pub fn wait(&self, limit: Option<Duration>) {
+        self.pump.wait(limit.unwrap_or(MAX_PUMP_INTERVAL));
     }
 
     /// One turn: pumps CEF once and carries out every waiting command. `false` once shut down and
     /// every page has closed; then call [`finish`](Self::finish). For hosts that run their own
     /// main-thread loop, such as the preview's.
     pub fn step(&mut self) -> bool {
+        self.pump.begin();
         cef::do_message_loop_work();
         // Clear before draining, so a command arriving during the drain can wake the next pump.
         let interrupted = self.waiting.swap(false, Ordering::AcqRel);
@@ -407,10 +475,28 @@ impl Chromium {
     }
 }
 
+wrap_browser_process_handler! {
+    struct BrowserProcessBuilder {
+        pump: Arc<Pump>,
+    }
+
+    impl BrowserProcessHandler {
+        fn on_schedule_message_pump_work(&self, delay_ms: i64) {
+            self.pump.schedule(delay_ms);
+        }
+    }
+}
+
 wrap_app! {
-    struct AppBuilder;
+    struct AppBuilder {
+        pump: Arc<Pump>,
+    }
 
     impl App {
+        fn browser_process_handler(&self) -> Option<BrowserProcessHandler> {
+            Some(BrowserProcessBuilder::new(Arc::clone(&self.pump)))
+        }
+
         fn on_before_command_line_processing(
             &self,
             _process_type: Option<&cef::CefStringUtf16>,
@@ -446,12 +532,6 @@ wrap_app! {
                 Some(&"no-user-gesture-required".into()),
             );
         }
-    }
-}
-
-impl AppBuilder {
-    fn build() -> App {
-        Self::new()
     }
 }
 
