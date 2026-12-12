@@ -259,7 +259,7 @@ export function createTarget<
           },
           (cause: unknown) => {
             const error = asError(cause, `Source "${input.source.id}" failed to create.`);
-            sendBack({ type: "handleFailed", id: input.source.id, error });
+            sendBack({ type: "handleFailed", id: input.source.id, kind: input.source.kind, error });
           },
         );
         return () => {

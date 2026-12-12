@@ -1,0 +1,927 @@
+{
+  "description": "Text pages the runtime writes, a frame page and a browser page: content, size, params and URL changes.",
+  "setup": {
+    "kind": "setup",
+    "id": "pages",
+    "canvas": {
+      "width": 1920,
+      "height": 1080,
+      "frameRate": 30
+    },
+    "assets": {
+      "version": "conformance",
+      "entries": [
+        {
+          "name": "clip.mp4",
+          "hash": "sha256-Uq/V+7dLbGZkxfBmia+/6LUzF/tWQ90veInXAYmX5ug="
+        },
+        {
+          "name": "logo.png",
+          "hash": "sha256-Iu8TUZWFbfcj/gc8TTB3H6TUSLOJFNBDvbSeNPlmqOA="
+        },
+        {
+          "name": "tone.wav",
+          "hash": "sha256-6HfQJ2fG2ot1M9XEw1JwMWT1mQ2ZrlfouR3ipaMnI7w="
+        }
+      ]
+    },
+    "serve": {}
+  },
+  "steps": [
+    {
+      "kind": "update",
+      "note": "create the pages",
+      "snapshot": {
+        "revision": 1,
+        "id": "pages",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "sources": [
+          {
+            "id": "main.headline",
+            "kind": "text",
+            "props": {
+              "text": "Hello",
+              "style": {
+                "fontSize": 64,
+                "fontWeight": "bold",
+                "color": "#ffffff",
+                "textAlign": "center"
+              }
+            },
+            "size": {
+              "width": 1200,
+              "height": 160
+            }
+          },
+          {
+            "id": "main.lower",
+            "kind": "frame",
+            "props": {
+              "frame": "Lower",
+              "params": {
+                "title": "First"
+              },
+              "build": "sha256-conformance"
+            },
+            "size": {
+              "width": 1760,
+              "height": 200
+            },
+            "audio": {
+              "volumeDb": 0,
+              "muted": false,
+              "balance": 0,
+              "mono": false,
+              "syncOffsetMs": 0,
+              "monitor": "off",
+              "tracks": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ],
+              "filters": []
+            }
+          },
+          {
+            "id": "main.web",
+            "kind": "browser",
+            "props": {
+              "url": "https://example.com/a",
+              "shutdownWhenHidden": false
+            },
+            "size": {
+              "width": 520,
+              "height": 600
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "headline",
+                "sourceId": "main.headline",
+                "frame": {
+                  "x": 80,
+                  "y": 80,
+                  "width": 1200,
+                  "height": 160
+                },
+                "placement": {
+                  "destination": {
+                    "x": 80,
+                    "y": 80,
+                    "width": 1200,
+                    "height": 160
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "lower",
+                "sourceId": "main.lower",
+                "frame": {
+                  "x": 80,
+                  "y": 800,
+                  "width": 1760,
+                  "height": 200
+                },
+                "placement": {
+                  "destination": {
+                    "x": 80,
+                    "y": 800,
+                    "width": 1760,
+                    "height": 200
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "web",
+                "sourceId": "main.web",
+                "frame": {
+                  "x": 1320,
+                  "y": 80,
+                  "width": 520,
+                  "height": 600
+                },
+                "placement": {
+                  "destination": {
+                    "x": 1320,
+                    "y": 80,
+                    "width": 520,
+                    "height": 600
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "update",
+      "note": "change the text, same size",
+      "snapshot": {
+        "revision": 2,
+        "id": "pages",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "sources": [
+          {
+            "id": "main.headline",
+            "kind": "text",
+            "props": {
+              "text": "Hello again",
+              "style": {
+                "fontSize": 64,
+                "fontWeight": "bold",
+                "color": "#ffffff",
+                "textAlign": "center"
+              }
+            },
+            "size": {
+              "width": 1200,
+              "height": 160
+            }
+          },
+          {
+            "id": "main.lower",
+            "kind": "frame",
+            "props": {
+              "frame": "Lower",
+              "params": {
+                "title": "First"
+              },
+              "build": "sha256-conformance"
+            },
+            "size": {
+              "width": 1760,
+              "height": 200
+            },
+            "audio": {
+              "volumeDb": 0,
+              "muted": false,
+              "balance": 0,
+              "mono": false,
+              "syncOffsetMs": 0,
+              "monitor": "off",
+              "tracks": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ],
+              "filters": []
+            }
+          },
+          {
+            "id": "main.web",
+            "kind": "browser",
+            "props": {
+              "url": "https://example.com/a",
+              "shutdownWhenHidden": false
+            },
+            "size": {
+              "width": 520,
+              "height": 600
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "headline",
+                "sourceId": "main.headline",
+                "frame": {
+                  "x": 80,
+                  "y": 80,
+                  "width": 1200,
+                  "height": 160
+                },
+                "placement": {
+                  "destination": {
+                    "x": 80,
+                    "y": 80,
+                    "width": 1200,
+                    "height": 160
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "lower",
+                "sourceId": "main.lower",
+                "frame": {
+                  "x": 80,
+                  "y": 800,
+                  "width": 1760,
+                  "height": 200
+                },
+                "placement": {
+                  "destination": {
+                    "x": 80,
+                    "y": 800,
+                    "width": 1760,
+                    "height": 200
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "web",
+                "sourceId": "main.web",
+                "frame": {
+                  "x": 1320,
+                  "y": 80,
+                  "width": 520,
+                  "height": 600
+                },
+                "placement": {
+                  "destination": {
+                    "x": 1320,
+                    "y": 80,
+                    "width": 520,
+                    "height": 600
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "update",
+      "note": "resize the text",
+      "snapshot": {
+        "revision": 3,
+        "id": "pages",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "sources": [
+          {
+            "id": "main.headline",
+            "kind": "text",
+            "props": {
+              "text": "Hello again",
+              "style": {
+                "fontSize": 64,
+                "fontWeight": "bold",
+                "color": "#ffffff",
+                "textAlign": "center"
+              }
+            },
+            "size": {
+              "width": 1200,
+              "height": 240
+            }
+          },
+          {
+            "id": "main.lower",
+            "kind": "frame",
+            "props": {
+              "frame": "Lower",
+              "params": {
+                "title": "First"
+              },
+              "build": "sha256-conformance"
+            },
+            "size": {
+              "width": 1760,
+              "height": 200
+            },
+            "audio": {
+              "volumeDb": 0,
+              "muted": false,
+              "balance": 0,
+              "mono": false,
+              "syncOffsetMs": 0,
+              "monitor": "off",
+              "tracks": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ],
+              "filters": []
+            }
+          },
+          {
+            "id": "main.web",
+            "kind": "browser",
+            "props": {
+              "url": "https://example.com/a",
+              "shutdownWhenHidden": false
+            },
+            "size": {
+              "width": 520,
+              "height": 600
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "headline",
+                "sourceId": "main.headline",
+                "frame": {
+                  "x": 80,
+                  "y": 80,
+                  "width": 1200,
+                  "height": 240
+                },
+                "placement": {
+                  "destination": {
+                    "x": 80,
+                    "y": 80,
+                    "width": 1200,
+                    "height": 240
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "lower",
+                "sourceId": "main.lower",
+                "frame": {
+                  "x": 80,
+                  "y": 800,
+                  "width": 1760,
+                  "height": 200
+                },
+                "placement": {
+                  "destination": {
+                    "x": 80,
+                    "y": 800,
+                    "width": 1760,
+                    "height": 200
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "web",
+                "sourceId": "main.web",
+                "frame": {
+                  "x": 1320,
+                  "y": 80,
+                  "width": 520,
+                  "height": 600
+                },
+                "placement": {
+                  "destination": {
+                    "x": 1320,
+                    "y": 80,
+                    "width": 520,
+                    "height": 600
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "update",
+      "note": "change frame params",
+      "snapshot": {
+        "revision": 4,
+        "id": "pages",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "sources": [
+          {
+            "id": "main.headline",
+            "kind": "text",
+            "props": {
+              "text": "Hello again",
+              "style": {
+                "fontSize": 64,
+                "fontWeight": "bold",
+                "color": "#ffffff",
+                "textAlign": "center"
+              }
+            },
+            "size": {
+              "width": 1200,
+              "height": 240
+            }
+          },
+          {
+            "id": "main.lower",
+            "kind": "frame",
+            "props": {
+              "frame": "Lower",
+              "params": {
+                "title": "Second"
+              },
+              "build": "sha256-conformance"
+            },
+            "size": {
+              "width": 1760,
+              "height": 200
+            },
+            "audio": {
+              "volumeDb": 0,
+              "muted": false,
+              "balance": 0,
+              "mono": false,
+              "syncOffsetMs": 0,
+              "monitor": "off",
+              "tracks": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ],
+              "filters": []
+            }
+          },
+          {
+            "id": "main.web",
+            "kind": "browser",
+            "props": {
+              "url": "https://example.com/a",
+              "shutdownWhenHidden": false
+            },
+            "size": {
+              "width": 520,
+              "height": 600
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "headline",
+                "sourceId": "main.headline",
+                "frame": {
+                  "x": 80,
+                  "y": 80,
+                  "width": 1200,
+                  "height": 240
+                },
+                "placement": {
+                  "destination": {
+                    "x": 80,
+                    "y": 80,
+                    "width": 1200,
+                    "height": 240
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "lower",
+                "sourceId": "main.lower",
+                "frame": {
+                  "x": 80,
+                  "y": 800,
+                  "width": 1760,
+                  "height": 200
+                },
+                "placement": {
+                  "destination": {
+                    "x": 80,
+                    "y": 800,
+                    "width": 1760,
+                    "height": 200
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "web",
+                "sourceId": "main.web",
+                "frame": {
+                  "x": 1320,
+                  "y": 80,
+                  "width": 520,
+                  "height": 600
+                },
+                "placement": {
+                  "destination": {
+                    "x": 1320,
+                    "y": 80,
+                    "width": 520,
+                    "height": 600
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "update",
+      "note": "change the browser URL",
+      "snapshot": {
+        "revision": 5,
+        "id": "pages",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "sources": [
+          {
+            "id": "main.headline",
+            "kind": "text",
+            "props": {
+              "text": "Hello again",
+              "style": {
+                "fontSize": 64,
+                "fontWeight": "bold",
+                "color": "#ffffff",
+                "textAlign": "center"
+              }
+            },
+            "size": {
+              "width": 1200,
+              "height": 240
+            }
+          },
+          {
+            "id": "main.lower",
+            "kind": "frame",
+            "props": {
+              "frame": "Lower",
+              "params": {
+                "title": "Second"
+              },
+              "build": "sha256-conformance"
+            },
+            "size": {
+              "width": 1760,
+              "height": 200
+            },
+            "audio": {
+              "volumeDb": 0,
+              "muted": false,
+              "balance": 0,
+              "mono": false,
+              "syncOffsetMs": 0,
+              "monitor": "off",
+              "tracks": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ],
+              "filters": []
+            }
+          },
+          {
+            "id": "main.web",
+            "kind": "browser",
+            "props": {
+              "url": "https://example.com/b",
+              "shutdownWhenHidden": false
+            },
+            "size": {
+              "width": 520,
+              "height": 600
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "headline",
+                "sourceId": "main.headline",
+                "frame": {
+                  "x": 80,
+                  "y": 80,
+                  "width": 1200,
+                  "height": 240
+                },
+                "placement": {
+                  "destination": {
+                    "x": 80,
+                    "y": 80,
+                    "width": 1200,
+                    "height": 240
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "lower",
+                "sourceId": "main.lower",
+                "frame": {
+                  "x": 80,
+                  "y": 800,
+                  "width": 1760,
+                  "height": 200
+                },
+                "placement": {
+                  "destination": {
+                    "x": 80,
+                    "y": 800,
+                    "width": 1760,
+                    "height": 200
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "web",
+                "sourceId": "main.web",
+                "frame": {
+                  "x": 1320,
+                  "y": 80,
+                  "width": 520,
+                  "height": 600
+                },
+                "placement": {
+                  "destination": {
+                    "x": 1320,
+                    "y": 80,
+                    "width": 520,
+                    "height": 600
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

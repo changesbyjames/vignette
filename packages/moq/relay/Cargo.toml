@@ -1,0 +1,19 @@
+[package]
+name = "vignette-moq-relay"
+description = "The relay Vignette's moq plugins share: the moq CLI serving a Media over QUIC broadcast as local RTMP, supervised."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.30", default-features = false, features = ["signal"] }
+
+[lints]
+workspace = true

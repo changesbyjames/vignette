@@ -1,0 +1,380 @@
+{
+  "recordedWith": "vignette obs (TypeScript reference runtime)",
+  "steps": [
+    {
+      "state": {
+        "programScene": null,
+        "scenes": {
+          "vignette/outage": {
+            "items": [
+              {
+                "source": "vignette/outage/main.bg",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/outage/main.clock",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/outage/main": {
+            "items": [
+              {
+                "source": "vignette/outage/main.bg",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1920,
+                  "boundsHeight": 1080,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/outage/main.clock",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 40,
+                  "positionY": 40,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 400,
+                  "boundsHeight": 120,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/outage/main.bg": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4283777331,
+              "width": 1920,
+              "height": 1080
+            },
+            "filters": []
+          },
+          "vignette/outage/main.clock": {
+            "kind": "browser_source",
+            "settings": {
+              "url": "{origin}/frames.html?frame=Clock&source=main.clock&stream={origin:encoded}%2Fstream%3Fsource%3Dmain.clock&v=sha256-conformance",
+              "width": 400,
+              "height": 120,
+              "css": "body { background-color: rgba(0, 0, 0, 0); margin: 0px auto; overflow: hidden; }",
+              "shutdown": false,
+              "reroute_audio": true
+            },
+            "audio": {
+              "muted": false,
+              "volumeDb": 0,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          }
+        },
+        "files": {}
+      },
+      "commands": [
+        {
+          "requestType": "PressInputPropertiesButton",
+          "inputName": "vignette/outage/main.clock",
+          "requestData": {
+            "propertyName": "refreshnocache"
+          }
+        }
+      ],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.bg": "live",
+          "main.clock": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    },
+    {
+      "state": {
+        "programScene": null,
+        "scenes": {
+          "vignette/outage": {
+            "items": [
+              {
+                "source": "vignette/outage/main.bg",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/outage/main.clock",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/outage/main": {
+            "items": [
+              {
+                "source": "vignette/outage/main.bg",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1920,
+                  "boundsHeight": 1080,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/outage/main.clock",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 40,
+                  "positionY": 40,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 400,
+                  "boundsHeight": 120,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/outage/main.bg": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4283777331,
+              "width": 1920,
+              "height": 1080
+            },
+            "filters": []
+          },
+          "vignette/outage/main.clock": {
+            "kind": "browser_source",
+            "settings": {
+              "url": "{origin}/frames.html?frame=Clock&source=main.clock&stream={origin:encoded}%2Fstream%3Fsource%3Dmain.clock&v=sha256-conformance",
+              "width": 400,
+              "height": 120,
+              "css": "body { background-color: rgba(0, 0, 0, 0); margin: 0px auto; overflow: hidden; }",
+              "shutdown": false,
+              "reroute_audio": true
+            },
+            "audio": {
+              "muted": false,
+              "volumeDb": 0,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          }
+        },
+        "files": {}
+      },
+      "commands": [
+        {
+          "requestType": "PressInputPropertiesButton",
+          "inputName": "vignette/outage/main.clock",
+          "requestData": {
+            "propertyName": "refreshnocache"
+          }
+        }
+      ],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.bg": "live",
+          "main.clock": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    },
+    {
+      "state": {
+        "programScene": null,
+        "scenes": {
+          "vignette/outage": {
+            "items": [
+              {
+                "source": "vignette/outage/main.bg",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/outage/main.clock",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/outage/main": {
+            "items": [
+              {
+                "source": "vignette/outage/main.bg",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1920,
+                  "boundsHeight": 1080,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/outage/main.clock",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 40,
+                  "positionY": 40,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 400,
+                  "boundsHeight": 120,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/outage/main.bg": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4282127038,
+              "width": 1920,
+              "height": 1080
+            },
+            "filters": []
+          },
+          "vignette/outage/main.clock": {
+            "kind": "browser_source",
+            "settings": {
+              "url": "{origin}/frames.html?frame=Clock&source=main.clock&stream={origin:encoded}%2Fstream%3Fsource%3Dmain.clock&v=sha256-conformance",
+              "width": 400,
+              "height": 120,
+              "css": "body { background-color: rgba(0, 0, 0, 0); margin: 0px auto; overflow: hidden; }",
+              "shutdown": false,
+              "reroute_audio": true
+            },
+            "audio": {
+              "muted": false,
+              "volumeDb": 0,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          }
+        },
+        "files": {}
+      },
+      "commands": [
+        {
+          "requestType": "PressInputPropertiesButton",
+          "inputName": "vignette/outage/main.clock",
+          "requestData": {
+            "propertyName": "refreshnocache"
+          }
+        }
+      ],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.bg": "live",
+          "main.clock": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    }
+  ]
+}

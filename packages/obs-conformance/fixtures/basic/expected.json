@@ -1,0 +1,194 @@
+{
+  "recordedWith": "vignette obs (TypeScript reference runtime)",
+  "steps": [
+    {
+      "state": {
+        "programScene": null,
+        "scenes": {
+          "vignette/basic": {
+            "items": [
+              {
+                "source": "vignette/basic/main.bg",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/basic/main": {
+            "items": [
+              {
+                "source": "vignette/basic/main.bg",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1920,
+                  "boundsHeight": 1080,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/basic/main.bg": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4292365853,
+              "width": 1920,
+              "height": 1080
+            },
+            "filters": []
+          }
+        },
+        "files": {}
+      },
+      "commands": [],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.bg": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    },
+    {
+      "state": {
+        "programScene": null,
+        "scenes": {
+          "vignette/basic": {
+            "items": [
+              {
+                "source": "vignette/basic/main.bg",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/basic/main": {
+            "items": [
+              {
+                "source": "vignette/basic/main.bg",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1920,
+                  "boundsHeight": 1080,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/basic/main.bg": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4280690396,
+              "width": 1920,
+              "height": 1080
+            },
+            "filters": []
+          }
+        },
+        "files": {}
+      },
+      "commands": [],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.bg": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    },
+    {
+      "state": {
+        "programScene": null,
+        "scenes": {
+          "vignette/basic": {
+            "items": [
+              {
+                "source": "vignette/basic/main.bg",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/basic/main": {
+            "items": [
+              {
+                "source": "vignette/basic/main.bg",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1920,
+                  "boundsHeight": 1080,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/basic/main.bg": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4280690396,
+              "width": 1920,
+              "height": 1080
+            },
+            "filters": []
+          }
+        },
+        "files": {}
+      },
+      "commands": [],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.bg": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    }
+  ]
+}

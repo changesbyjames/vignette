@@ -1,0 +1,382 @@
+{
+  "description": "A source added, replaced by a source of another kind with the same ID, and removed. OBS refuses the kind change on purpose: replacing the input would lose filters an operator added, so the revision fails until the input is removed in OBS.",
+  "setup": {
+    "kind": "setup",
+    "id": "lifecycle",
+    "canvas": {
+      "width": 1920,
+      "height": 1080,
+      "frameRate": 30
+    },
+    "assets": {
+      "version": "conformance",
+      "entries": [
+        {
+          "name": "clip.mp4",
+          "hash": "sha256-Uq/V+7dLbGZkxfBmia+/6LUzF/tWQ90veInXAYmX5ug="
+        },
+        {
+          "name": "logo.png",
+          "hash": "sha256-Iu8TUZWFbfcj/gc8TTB3H6TUSLOJFNBDvbSeNPlmqOA="
+        },
+        {
+          "name": "tone.wav",
+          "hash": "sha256-6HfQJ2fG2ot1M9XEw1JwMWT1mQ2ZrlfouR3ipaMnI7w="
+        }
+      ]
+    },
+    "serve": {}
+  },
+  "steps": [
+    {
+      "kind": "update",
+      "note": "background only",
+      "snapshot": {
+        "revision": 1,
+        "id": "lifecycle",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "sources": [
+          {
+            "id": "main.bg",
+            "kind": "color",
+            "props": {
+              "color": "#020617"
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "bg",
+                "sourceId": "main.bg",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 1920,
+                    "height": 1080
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "update",
+      "note": "add a color source",
+      "snapshot": {
+        "revision": 2,
+        "id": "lifecycle",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "sources": [
+          {
+            "id": "main.bg",
+            "kind": "color",
+            "props": {
+              "color": "#020617"
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          },
+          {
+            "id": "main.slot",
+            "kind": "color",
+            "props": {
+              "color": "#f43f5e"
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "bg",
+                "sourceId": "main.bg",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 1920,
+                    "height": 1080
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "slot",
+                "sourceId": "main.slot",
+                "frame": {
+                  "x": 200,
+                  "y": 200,
+                  "width": 512,
+                  "height": 512
+                },
+                "placement": {
+                  "destination": {
+                    "x": 200,
+                    "y": 200,
+                    "width": 512,
+                    "height": 512
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "update",
+      "note": "same ID, now an image: the kernel replaces the handle, OBS refuses to replace the input",
+      "snapshot": {
+        "revision": 3,
+        "id": "lifecycle",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "sources": [
+          {
+            "id": "main.bg",
+            "kind": "color",
+            "props": {
+              "color": "#020617"
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          },
+          {
+            "id": "main.slot",
+            "kind": "image",
+            "props": {
+              "src": "logo.png",
+              "size": {
+                "width": 256,
+                "height": 256
+              }
+            },
+            "size": {
+              "width": 256,
+              "height": 256
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "bg",
+                "sourceId": "main.bg",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 1920,
+                    "height": 1080
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "slot",
+                "sourceId": "main.slot",
+                "frame": {
+                  "x": 200,
+                  "y": 200,
+                  "width": 512,
+                  "height": 512
+                },
+                "placement": {
+                  "destination": {
+                    "x": 200,
+                    "y": 200,
+                    "width": 512,
+                    "height": 512
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "contain"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "update",
+      "note": "remove it",
+      "snapshot": {
+        "revision": 4,
+        "id": "lifecycle",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "sources": [
+          {
+            "id": "main.bg",
+            "kind": "color",
+            "props": {
+              "color": "#020617"
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "bg",
+                "sourceId": "main.bg",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 1920,
+                    "height": 1080
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

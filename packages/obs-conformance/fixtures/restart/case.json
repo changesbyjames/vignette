@@ -1,0 +1,309 @@
+{
+  "description": "A new runtime process adopts what the last one left, with and without a change published while it was down.",
+  "setup": {
+    "kind": "setup",
+    "id": "restart",
+    "canvas": {
+      "width": 1920,
+      "height": 1080,
+      "frameRate": 30
+    },
+    "assets": {
+      "version": "conformance",
+      "entries": [
+        {
+          "name": "clip.mp4",
+          "hash": "sha256-Uq/V+7dLbGZkxfBmia+/6LUzF/tWQ90veInXAYmX5ug="
+        },
+        {
+          "name": "logo.png",
+          "hash": "sha256-Iu8TUZWFbfcj/gc8TTB3H6TUSLOJFNBDvbSeNPlmqOA="
+        },
+        {
+          "name": "tone.wav",
+          "hash": "sha256-6HfQJ2fG2ot1M9XEw1JwMWT1mQ2ZrlfouR3ipaMnI7w="
+        }
+      ]
+    },
+    "serve": {}
+  },
+  "steps": [
+    {
+      "kind": "update",
+      "note": "first process converges",
+      "snapshot": {
+        "revision": 1,
+        "id": "restart",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "activeScene": "main",
+        "sources": [
+          {
+            "id": "main.bg",
+            "kind": "color",
+            "props": {
+              "color": "#14532d"
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          },
+          {
+            "id": "main.title",
+            "kind": "text",
+            "props": {
+              "text": "Before",
+              "style": {
+                "fontSize": 72,
+                "color": "#ffffff"
+              }
+            },
+            "size": {
+              "width": 1000,
+              "height": 160
+            }
+          },
+          {
+            "id": "main.logo",
+            "kind": "image",
+            "props": {
+              "src": "logo.png",
+              "size": {
+                "width": 256,
+                "height": 256
+              }
+            },
+            "size": {
+              "width": 256,
+              "height": 256
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "bg",
+                "sourceId": "main.bg",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 1920,
+                    "height": 1080
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "title",
+                "sourceId": "main.title",
+                "frame": {
+                  "x": 100,
+                  "y": 100,
+                  "width": 1000,
+                  "height": 160
+                },
+                "placement": {
+                  "destination": {
+                    "x": 100,
+                    "y": 100,
+                    "width": 1000,
+                    "height": 160
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "logo",
+                "sourceId": "main.logo",
+                "frame": {
+                  "x": 1564,
+                  "y": 724,
+                  "width": 256,
+                  "height": 256
+                },
+                "placement": {
+                  "destination": {
+                    "x": 1564,
+                    "y": 724,
+                    "width": 256,
+                    "height": 256
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "restart",
+      "note": "restart with no change"
+    },
+    {
+      "kind": "restart",
+      "note": "restart with a change published while down",
+      "snapshot": {
+        "revision": 2,
+        "id": "restart",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "activeScene": "main",
+        "sources": [
+          {
+            "id": "main.bg",
+            "kind": "color",
+            "props": {
+              "color": "#14532d"
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          },
+          {
+            "id": "main.title",
+            "kind": "text",
+            "props": {
+              "text": "After",
+              "style": {
+                "fontSize": 72,
+                "color": "#ffffff"
+              }
+            },
+            "size": {
+              "width": 1000,
+              "height": 160
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "bg",
+                "sourceId": "main.bg",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 1920,
+                    "height": 1080
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "title",
+                "sourceId": "main.title",
+                "frame": {
+                  "x": 100,
+                  "y": 100,
+                  "width": 1000,
+                  "height": 160
+                },
+                "placement": {
+                  "destination": {
+                    "x": 100,
+                    "y": 100,
+                    "width": 1000,
+                    "height": 160
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,507 @@
+{
+  "description": "The moq plugin, a separate plugin executable: a media source playing RTMP from a moq CLI relay it runs (here a stand-in), restarted on the same port when what it subscribes to changes.",
+  "plugins": [
+    "moq"
+  ],
+  "fakeOnly": "it relays through the stand-in moq CLI",
+  "setup": {
+    "kind": "setup",
+    "id": "moq",
+    "canvas": {
+      "width": 1920,
+      "height": 1080,
+      "frameRate": 30
+    },
+    "assets": {
+      "version": "conformance",
+      "entries": [
+        {
+          "name": "clip.mp4",
+          "hash": "sha256-Uq/V+7dLbGZkxfBmia+/6LUzF/tWQ90veInXAYmX5ug="
+        },
+        {
+          "name": "logo.png",
+          "hash": "sha256-Iu8TUZWFbfcj/gc8TTB3H6TUSLOJFNBDvbSeNPlmqOA="
+        },
+        {
+          "name": "tone.wav",
+          "hash": "sha256-6HfQJ2fG2ot1M9XEw1JwMWT1mQ2ZrlfouR3ipaMnI7w="
+        }
+      ]
+    },
+    "serve": {}
+  },
+  "steps": [
+    {
+      "kind": "update",
+      "note": "a relayed MoQ source",
+      "snapshot": {
+        "revision": 1,
+        "id": "moq",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "activeScene": "main",
+        "sources": [
+          {
+            "id": "camera",
+            "kind": "moq",
+            "props": {
+              "url": "https://relay.example/moq",
+              "broadcast": "studio cam",
+              "size": {
+                "width": 1280,
+                "height": 720
+              },
+              "latencyMs": 100,
+              "video": true,
+              "quality": "auto",
+              "disableWhenHidden": true
+            },
+            "size": {
+              "width": 1280,
+              "height": 720
+            },
+            "audio": {
+              "volumeDb": -3,
+              "muted": false,
+              "balance": 0,
+              "mono": false,
+              "syncOffsetMs": 0,
+              "monitor": "off",
+              "tracks": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ],
+              "filters": []
+            }
+          },
+          {
+            "id": "main.bg",
+            "kind": "color",
+            "props": {
+              "color": "#0f172a"
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "bg",
+                "sourceId": "main.bg",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 1920,
+                    "height": 1080
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "camera",
+                "sourceId": "camera",
+                "frame": {
+                  "x": 160,
+                  "y": 90,
+                  "width": 1600,
+                  "height": 900
+                },
+                "placement": {
+                  "destination": {
+                    "x": 160,
+                    "y": 90,
+                    "width": 1600,
+                    "height": 900
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "cover"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "update",
+      "note": "new latency: the relay restarts, the input stays",
+      "snapshot": {
+        "revision": 2,
+        "id": "moq",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "activeScene": "main",
+        "sources": [
+          {
+            "id": "camera",
+            "kind": "moq",
+            "props": {
+              "url": "https://relay.example/moq",
+              "broadcast": "studio cam",
+              "size": {
+                "width": 1280,
+                "height": 720
+              },
+              "latencyMs": 400,
+              "video": true,
+              "quality": "auto",
+              "disableWhenHidden": true
+            },
+            "size": {
+              "width": 1280,
+              "height": 720
+            },
+            "audio": {
+              "volumeDb": -3,
+              "muted": false,
+              "balance": 0,
+              "mono": false,
+              "syncOffsetMs": 0,
+              "monitor": "off",
+              "tracks": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ],
+              "filters": []
+            }
+          },
+          {
+            "id": "main.bg",
+            "kind": "color",
+            "props": {
+              "color": "#0f172a"
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "bg",
+                "sourceId": "main.bg",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 1920,
+                    "height": 1080
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "camera",
+                "sourceId": "camera",
+                "frame": {
+                  "x": 160,
+                  "y": 90,
+                  "width": 1600,
+                  "height": 900
+                },
+                "placement": {
+                  "destination": {
+                    "x": 160,
+                    "y": 90,
+                    "width": 1600,
+                    "height": 900
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "cover"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "update",
+      "note": "keep the stream while hidden: the input changes",
+      "snapshot": {
+        "revision": 3,
+        "id": "moq",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "activeScene": "main",
+        "sources": [
+          {
+            "id": "camera",
+            "kind": "moq",
+            "props": {
+              "url": "https://relay.example/moq",
+              "broadcast": "studio cam",
+              "size": {
+                "width": 1280,
+                "height": 720
+              },
+              "latencyMs": 400,
+              "video": true,
+              "quality": "auto",
+              "disableWhenHidden": false
+            },
+            "size": {
+              "width": 1280,
+              "height": 720
+            },
+            "audio": {
+              "volumeDb": -3,
+              "muted": false,
+              "balance": 0,
+              "mono": false,
+              "syncOffsetMs": 0,
+              "monitor": "off",
+              "tracks": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ],
+              "filters": []
+            }
+          },
+          {
+            "id": "main.bg",
+            "kind": "color",
+            "props": {
+              "color": "#0f172a"
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "bg",
+                "sourceId": "main.bg",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 1920,
+                    "height": 1080
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              },
+              {
+                "id": "camera",
+                "sourceId": "camera",
+                "frame": {
+                  "x": 160,
+                  "y": 90,
+                  "width": 1600,
+                  "height": 900
+                },
+                "placement": {
+                  "destination": {
+                    "x": 160,
+                    "y": 90,
+                    "width": 1600,
+                    "height": 900
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "cover"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "update",
+      "note": "the source goes",
+      "snapshot": {
+        "revision": 4,
+        "id": "moq",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "activeScene": "main",
+        "sources": [
+          {
+            "id": "main.bg",
+            "kind": "color",
+            "props": {
+              "color": "#0f172a"
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "bg",
+                "sourceId": "main.bg",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 1920,
+                    "height": 1080
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -9,8 +9,7 @@ Hono.
 
 - `serve.stream`, `serve.assets` and `serve.frames` are **absolute URLs as OBS reaches them**. They
   are published in setup; no target derives a location. When the OBS machine reaches the host at
-  another address, publish that address, or override per target with
-  `obsTarget({ assets: { fetch }, frames })`.
+  another address, publish that address.
 - Serve `frames.html`, `frames.<hash>.js` and `assets/` from any static host or CDN. The bundle is
   named by its content hash, so serve it as immutable
   (`Cache-Control: public, max-age=31536000, immutable`) and `frames.html` with `no-cache`; a new

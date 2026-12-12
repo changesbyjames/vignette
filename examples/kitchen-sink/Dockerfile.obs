@@ -1,3 +1,16 @@
+# The Rust OBS runtime and the MoQ plugin, for this image's platform.
+FROM rust:1.94-slim-bookworm AS native
+
+WORKDIR /workspace
+
+COPY Cargo.toml Cargo.lock rust-toolchain.toml rustfmt.toml ./
+COPY .cargo ./.cargo
+COPY crates ./crates
+COPY xtask ./xtask
+COPY packages/moq/obs-plugin ./packages/moq/obs-plugin
+
+RUN cargo build --release -p vignette-obs-cli -p vignette-moq-obs
+
 FROM node:22-bookworm-slim AS build
 
 WORKDIR /workspace
@@ -6,10 +19,20 @@ RUN corepack enable && corepack prepare pnpm@11.13.0 --activate
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json tsconfig.base.json ./
 COPY packages ./packages
+COPY npm ./npm
 COPY examples/kitchen-sink ./examples/kitchen-sink
 
+# The binaries go into this platform's packages, which the workspace links as npm would install them.
+ARG TARGETARCH
+COPY --from=native /workspace/target/release/vignette-obs /workspace/target/release/vignette-moq-obs /tmp/native/
+RUN case "$TARGETARCH" in arm64) arch=arm64 ;; *) arch=x64 ;; esac \
+ && install -D -m 755 /tmp/native/vignette-obs "npm/vignette-obs-linux-${arch}/bin/vignette-obs" \
+ && install -D -m 755 /tmp/native/vignette-moq-obs "npm/vignette-moq-obs-linux-${arch}/bin/vignette-moq-obs"
+
 RUN pnpm install --frozen-lockfile
-RUN pnpm build
+# The packages the image runs, without `pnpm build`'s native step: the binaries were built above.
+RUN pnpm exec tsc -b packages/vignette packages/moq examples/kitchen-sink \
+ && pnpm --filter @vignette/kitchen-sink build:app
 
 FROM node:22-bookworm-slim AS runtime
 
@@ -17,7 +40,7 @@ ENV NODE_ENV=production \
     VIGNETTE_STREAM_URL=http://127.0.0.1:4173/stream \
     VIGNETTE_OBS_URL=ws://127.0.0.1:4455
 
-# `@strangecyan/vignette-moq/obs` relays MoQ through the `moq` CLI when OBS has no native `moq_source` input.
+# `@strangecyan/vignette-moq/obs` relays MoQ through the `moq` CLI.
 ARG TARGETARCH
 ARG MOQ_CLI_VERSION=0.14.10
 RUN apt-get update \
@@ -33,6 +56,7 @@ WORKDIR /app
 # Keep the workspace layout because pnpm's package links point from the example to packages/*.
 COPY --from=build --chown=node:node /workspace/node_modules ./node_modules
 COPY --from=build --chown=node:node /workspace/packages ./packages
+COPY --from=build --chown=node:node /workspace/npm ./npm
 COPY --from=build --chown=node:node /workspace/examples/kitchen-sink ./examples/kitchen-sink
 
 USER node

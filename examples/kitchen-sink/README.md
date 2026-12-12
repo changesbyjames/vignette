@@ -42,10 +42,12 @@ run `vignette obs` against the stream from the OBS machine:
 pnpm --filter @vignette/kitchen-sink obs   # vignette obs http://127.0.0.1:3000/stream --source @strangecyan/vignette-moq/obs
 ```
 
-OBS shows the MoQ source with its native `moq_source` input when the MoQ plugin is installed, and
-otherwise as a media source playing RTMP from a local `moq` CLI relay, so install
-[moq-cli](https://github.com/moq-dev/moq) next to `vignette obs` (the OBS container image does).
-`compose.yaml` runs the server and a `vignette obs` container against an OBS on the Docker host.
+OBS shows the MoQ source as a media source playing RTMP from a local `moq` CLI relay that the MoQ
+plugin runs, so install [moq-cli](https://github.com/moq-dev/moq) next to `vignette obs` (the OBS
+container image does). `vignette obs` runs the Rust OBS runtime, and the MoQ plugin is a separate
+Rust executable; both come from per-platform npm packages, and in this workspace `pnpm build` builds
+them (it needs a Rust toolchain). `compose.yaml` runs the server and a `vignette obs` container
+against an OBS on the Docker host.
 
 ## Tests
 

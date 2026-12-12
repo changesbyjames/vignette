@@ -1,0 +1,21 @@
+[package]
+name = "vignette-obs-probe"
+description = "The conformance harness's probe source kind as a Rust plugin, and its plugin executable."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "vignette-obs-probe"
+path = "src/main.rs"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+vignette-obs.workspace = true
+
+[lints]
+workspace = true

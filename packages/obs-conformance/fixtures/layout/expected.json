@@ -1,0 +1,829 @@
+{
+  "recordedWith": "vignette obs (TypeScript reference runtime)",
+  "steps": [
+    {
+      "state": {
+        "programScene": null,
+        "scenes": {
+          "vignette/layout": {
+            "items": [
+              {
+                "source": "vignette/layout/main.bg",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/layout/main.contain",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/layout/main.cover",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/layout/main.side",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/layout/main.stretch",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/layout/main": {
+            "items": [
+              {
+                "source": "vignette/layout/main.bg",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1920,
+                  "boundsHeight": 1080,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/layout/main.side",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 60,
+                  "positionY": 60,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 360,
+                  "boundsHeight": 960,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/layout/main.contain",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 444,
+                  "positionY": 60,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_SCALE_INNER",
+                  "boundsAlignment": 1,
+                  "boundsWidth": 1416,
+                  "boundsHeight": 396,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/layout/main.cover",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": true,
+                  "positionX": 444,
+                  "positionY": 480,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_SCALE_OUTER",
+                  "boundsAlignment": 0,
+                  "boundsWidth": 1416,
+                  "boundsHeight": 396,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/layout/main.stretch",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 444,
+                  "positionY": 900,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1416,
+                  "boundsHeight": 120,
+                  "cropTop": 0,
+                  "cropRight": 16,
+                  "cropBottom": 0,
+                  "cropLeft": 16
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/layout/main.bg": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4280752145,
+              "width": 1920,
+              "height": 1080
+            },
+            "filters": []
+          },
+          "vignette/layout/main.contain": {
+            "kind": "image_source",
+            "settings": {
+              "file": "{dir}/assets/22ef135195856df723fe073c4d30771fa4d448b38914d043bdb49e34f966a8e0.png",
+              "unload": false
+            },
+            "filters": []
+          },
+          "vignette/layout/main.cover": {
+            "kind": "image_source",
+            "settings": {
+              "file": "{dir}/assets/22ef135195856df723fe073c4d30771fa4d448b38914d043bdb49e34f966a8e0.png",
+              "unload": false
+            },
+            "filters": []
+          },
+          "vignette/layout/main.side": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4279661561,
+              "width": 1920,
+              "height": 1080
+            },
+            "filters": []
+          },
+          "vignette/layout/main.stretch": {
+            "kind": "image_source",
+            "settings": {
+              "file": "{dir}/assets/22ef135195856df723fe073c4d30771fa4d448b38914d043bdb49e34f966a8e0.png",
+              "unload": false
+            },
+            "filters": []
+          }
+        },
+        "files": {
+          "{dir}/assets/22ef135195856df723fe073c4d30771fa4d448b38914d043bdb49e34f966a8e0.png": "sha256-Iu8TUZWFbfcj/gc8TTB3H6TUSLOJFNBDvbSeNPlmqOA="
+        }
+      },
+      "commands": [],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.bg": "live",
+          "main.side": "live",
+          "main.contain": "live",
+          "main.cover": "live",
+          "main.stretch": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    },
+    {
+      "state": {
+        "programScene": null,
+        "scenes": {
+          "vignette/layout": {
+            "items": [
+              {
+                "source": "vignette/layout/main.bg",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/layout/main.contain",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/layout/main.cover",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/layout/main.side",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/layout/main.stretch",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/layout/main": {
+            "items": [
+              {
+                "source": "vignette/layout/main.bg",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1920,
+                  "boundsHeight": 1080,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/layout/main.side",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 60,
+                  "positionY": 60,
+                  "rotation": 5,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 480,
+                  "boundsHeight": 960,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/layout/main.contain",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 588,
+                  "positionY": 60,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_SCALE_INNER",
+                  "boundsAlignment": 1,
+                  "boundsWidth": 1272,
+                  "boundsHeight": 372,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/layout/main.cover",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": true,
+                  "positionX": 588,
+                  "positionY": 480,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_SCALE_OUTER",
+                  "boundsAlignment": 0,
+                  "boundsWidth": 1272,
+                  "boundsHeight": 372,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/layout/main.stretch",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 588,
+                  "positionY": 900,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1272,
+                  "boundsHeight": 120,
+                  "cropTop": 0,
+                  "cropRight": 16,
+                  "cropBottom": 0,
+                  "cropLeft": 16
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/layout/main.bg": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4280752145,
+              "width": 1920,
+              "height": 1080
+            },
+            "filters": []
+          },
+          "vignette/layout/main.contain": {
+            "kind": "image_source",
+            "settings": {
+              "file": "{dir}/assets/22ef135195856df723fe073c4d30771fa4d448b38914d043bdb49e34f966a8e0.png",
+              "unload": false
+            },
+            "filters": []
+          },
+          "vignette/layout/main.cover": {
+            "kind": "image_source",
+            "settings": {
+              "file": "{dir}/assets/22ef135195856df723fe073c4d30771fa4d448b38914d043bdb49e34f966a8e0.png",
+              "unload": false
+            },
+            "filters": []
+          },
+          "vignette/layout/main.side": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4279661561,
+              "width": 1920,
+              "height": 1080
+            },
+            "filters": []
+          },
+          "vignette/layout/main.stretch": {
+            "kind": "image_source",
+            "settings": {
+              "file": "{dir}/assets/22ef135195856df723fe073c4d30771fa4d448b38914d043bdb49e34f966a8e0.png",
+              "unload": false
+            },
+            "filters": []
+          }
+        },
+        "files": {
+          "{dir}/assets/22ef135195856df723fe073c4d30771fa4d448b38914d043bdb49e34f966a8e0.png": "sha256-Iu8TUZWFbfcj/gc8TTB3H6TUSLOJFNBDvbSeNPlmqOA="
+        }
+      },
+      "commands": [],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.bg": "live",
+          "main.side": "live",
+          "main.contain": "live",
+          "main.cover": "live",
+          "main.stretch": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    },
+    {
+      "state": {
+        "programScene": null,
+        "scenes": {
+          "vignette/layout": {
+            "items": [
+              {
+                "source": "vignette/layout/main.bg",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/layout/main.contain",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/layout/main.cover",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/layout/main.side",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/layout/main.stretch",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/layout/main": {
+            "items": [
+              {
+                "source": "vignette/layout/main.bg",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1920,
+                  "boundsHeight": 1080,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/layout/main.side",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 60,
+                  "positionY": 60,
+                  "rotation": 5,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 480,
+                  "boundsHeight": 960,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/layout/main.contain",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 588,
+                  "positionY": 60,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_SCALE_INNER",
+                  "boundsAlignment": 1,
+                  "boundsWidth": 1272,
+                  "boundsHeight": 372,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/layout/main.cover",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": true,
+                  "positionX": 588,
+                  "positionY": 480,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_SCALE_OUTER",
+                  "boundsAlignment": 0,
+                  "boundsWidth": 1272,
+                  "boundsHeight": 372,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/layout/main.stretch",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 588,
+                  "positionY": 900,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1272,
+                  "boundsHeight": 120,
+                  "cropTop": 0,
+                  "cropRight": 16,
+                  "cropBottom": 0,
+                  "cropLeft": 16
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/layout/main.bg": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4280752145,
+              "width": 1920,
+              "height": 1080
+            },
+            "filters": []
+          },
+          "vignette/layout/main.contain": {
+            "kind": "image_source",
+            "settings": {
+              "file": "{dir}/assets/22ef135195856df723fe073c4d30771fa4d448b38914d043bdb49e34f966a8e0.png",
+              "unload": false
+            },
+            "filters": []
+          },
+          "vignette/layout/main.cover": {
+            "kind": "image_source",
+            "settings": {
+              "file": "{dir}/assets/22ef135195856df723fe073c4d30771fa4d448b38914d043bdb49e34f966a8e0.png",
+              "unload": false
+            },
+            "filters": []
+          },
+          "vignette/layout/main.side": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4279661561,
+              "width": 1920,
+              "height": 1080
+            },
+            "filters": []
+          },
+          "vignette/layout/main.stretch": {
+            "kind": "image_source",
+            "settings": {
+              "file": "{dir}/assets/22ef135195856df723fe073c4d30771fa4d448b38914d043bdb49e34f966a8e0.png",
+              "unload": false
+            },
+            "filters": []
+          }
+        },
+        "files": {
+          "{dir}/assets/22ef135195856df723fe073c4d30771fa4d448b38914d043bdb49e34f966a8e0.png": "sha256-Iu8TUZWFbfcj/gc8TTB3H6TUSLOJFNBDvbSeNPlmqOA="
+        }
+      },
+      "commands": [],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.bg": "live",
+          "main.side": "live",
+          "main.contain": "live",
+          "main.cover": "live",
+          "main.stretch": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    },
+    {
+      "state": {
+        "programScene": null,
+        "scenes": {
+          "vignette/layout": {
+            "items": [
+              {
+                "source": "vignette/layout/main.bg",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/layout/main.contain",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/layout/main.cover",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/layout/main.side",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/layout/main.stretch",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/layout/main": {
+            "items": [
+              {
+                "source": "vignette/layout/main.bg",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1920,
+                  "boundsHeight": 1080,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/layout/main.side",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 60,
+                  "positionY": 60,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 360,
+                  "boundsHeight": 960,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/layout/main.contain",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 444,
+                  "positionY": 60,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_SCALE_INNER",
+                  "boundsAlignment": 1,
+                  "boundsWidth": 1416,
+                  "boundsHeight": 396,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/layout/main.cover",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": true,
+                  "positionX": 444,
+                  "positionY": 480,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_SCALE_OUTER",
+                  "boundsAlignment": 0,
+                  "boundsWidth": 1416,
+                  "boundsHeight": 396,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/layout/main.stretch",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 444,
+                  "positionY": 900,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 1416,
+                  "boundsHeight": 120,
+                  "cropTop": 0,
+                  "cropRight": 16,
+                  "cropBottom": 0,
+                  "cropLeft": 16
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/layout/main.bg": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4280752145,
+              "width": 1920,
+              "height": 1080
+            },
+            "filters": []
+          },
+          "vignette/layout/main.contain": {
+            "kind": "image_source",
+            "settings": {
+              "file": "{dir}/assets/22ef135195856df723fe073c4d30771fa4d448b38914d043bdb49e34f966a8e0.png",
+              "unload": false
+            },
+            "filters": []
+          },
+          "vignette/layout/main.cover": {
+            "kind": "image_source",
+            "settings": {
+              "file": "{dir}/assets/22ef135195856df723fe073c4d30771fa4d448b38914d043bdb49e34f966a8e0.png",
+              "unload": false
+            },
+            "filters": []
+          },
+          "vignette/layout/main.side": {
+            "kind": "color_source_v3",
+            "settings": {
+              "color": 4279661561,
+              "width": 1920,
+              "height": 1080
+            },
+            "filters": []
+          },
+          "vignette/layout/main.stretch": {
+            "kind": "image_source",
+            "settings": {
+              "file": "{dir}/assets/22ef135195856df723fe073c4d30771fa4d448b38914d043bdb49e34f966a8e0.png",
+              "unload": false
+            },
+            "filters": []
+          }
+        },
+        "files": {
+          "{dir}/assets/22ef135195856df723fe073c4d30771fa4d448b38914d043bdb49e34f966a8e0.png": "sha256-Iu8TUZWFbfcj/gc8TTB3H6TUSLOJFNBDvbSeNPlmqOA="
+        }
+      },
+      "commands": [],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.bg": "live",
+          "main.side": "live",
+          "main.contain": "live",
+          "main.cover": "live",
+          "main.stretch": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    }
+  ]
+}

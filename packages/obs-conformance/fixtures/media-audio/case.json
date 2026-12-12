@@ -1,0 +1,430 @@
+{
+  "description": "Video and audio sources from assets with audio channels, mix volume, filters, a media event and muting.",
+  "setup": {
+    "kind": "setup",
+    "id": "media",
+    "canvas": {
+      "width": 1920,
+      "height": 1080,
+      "frameRate": 30
+    },
+    "assets": {
+      "version": "conformance",
+      "entries": [
+        {
+          "name": "clip.mp4",
+          "hash": "sha256-Uq/V+7dLbGZkxfBmia+/6LUzF/tWQ90veInXAYmX5ug="
+        },
+        {
+          "name": "logo.png",
+          "hash": "sha256-Iu8TUZWFbfcj/gc8TTB3H6TUSLOJFNBDvbSeNPlmqOA="
+        },
+        {
+          "name": "tone.wav",
+          "hash": "sha256-6HfQJ2fG2ot1M9XEw1JwMWT1mQ2ZrlfouR3ipaMnI7w="
+        }
+      ]
+    },
+    "serve": {}
+  },
+  "steps": [
+    {
+      "kind": "update",
+      "note": "create media with audio channels",
+      "snapshot": {
+        "revision": 1,
+        "id": "media",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "sources": [
+          {
+            "id": "main.bed",
+            "kind": "audio",
+            "props": {
+              "src": "tone.wav",
+              "loop": true,
+              "restartOnShow": false
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            },
+            "audio": {
+              "volumeDb": -12,
+              "muted": false,
+              "balance": 0,
+              "mono": false,
+              "syncOffsetMs": 0,
+              "monitor": "off",
+              "tracks": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ],
+              "filters": []
+            }
+          },
+          {
+            "id": "main.clip",
+            "kind": "video",
+            "props": {
+              "src": "clip.mp4",
+              "size": {
+                "width": 1280,
+                "height": 720
+              },
+              "loop": true,
+              "restartOnShow": true
+            },
+            "size": {
+              "width": 1280,
+              "height": 720
+            },
+            "audio": {
+              "volumeDb": -6,
+              "muted": false,
+              "balance": -0.5,
+              "mono": false,
+              "syncOffsetMs": 120,
+              "monitor": "monitor-and-output",
+              "tracks": [
+                1,
+                2
+              ],
+              "filters": [
+                {
+                  "kind": "gain",
+                  "id": "boost",
+                  "db": 3
+                },
+                {
+                  "kind": "compressor",
+                  "id": "glue",
+                  "thresholdDb": -18,
+                  "ratio": 4,
+                  "attackMs": 6,
+                  "releaseMs": 60,
+                  "outputDb": 0
+                }
+              ]
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "clip",
+                "sourceId": "main.clip",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 1920,
+                    "height": 1080
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "contain"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ],
+            "audio": [
+              "main.bed"
+            ]
+          }
+        ],
+        "mix": {
+          "volumeDb": -2
+        }
+      }
+    },
+    {
+      "kind": "update",
+      "note": "change volume, replace and reorder filters, mute the bed",
+      "snapshot": {
+        "revision": 2,
+        "id": "media",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "sources": [
+          {
+            "id": "main.bed",
+            "kind": "audio",
+            "props": {
+              "src": "tone.wav",
+              "loop": true,
+              "restartOnShow": false
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            },
+            "audio": {
+              "volumeDb": -12,
+              "muted": true,
+              "balance": 0,
+              "mono": false,
+              "syncOffsetMs": 0,
+              "monitor": "off",
+              "tracks": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ],
+              "filters": []
+            }
+          },
+          {
+            "id": "main.clip",
+            "kind": "video",
+            "props": {
+              "src": "clip.mp4",
+              "size": {
+                "width": 1280,
+                "height": 720
+              },
+              "loop": true,
+              "restartOnShow": true
+            },
+            "size": {
+              "width": 1280,
+              "height": 720
+            },
+            "audio": {
+              "volumeDb": -3,
+              "muted": false,
+              "balance": -0.5,
+              "mono": false,
+              "syncOffsetMs": 120,
+              "monitor": "monitor-and-output",
+              "tracks": [
+                1,
+                2
+              ],
+              "filters": [
+                {
+                  "kind": "compressor",
+                  "id": "glue",
+                  "thresholdDb": -18,
+                  "ratio": 4,
+                  "attackMs": 6,
+                  "releaseMs": 60,
+                  "outputDb": 0
+                },
+                {
+                  "kind": "eq",
+                  "id": "tone",
+                  "lowDb": 2,
+                  "midDb": 0,
+                  "highDb": 0
+                }
+              ]
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "clip",
+                "sourceId": "main.clip",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 1920,
+                    "height": 1080
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "contain"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ],
+            "audio": [
+              "main.bed"
+            ]
+          }
+        ],
+        "mix": {
+          "volumeDb": -2
+        }
+      }
+    },
+    {
+      "kind": "event",
+      "note": "restart the clip",
+      "event": {
+        "kind": "media:restart",
+        "sourceId": "main.clip"
+      }
+    },
+    {
+      "kind": "update",
+      "note": "drop the bed's audio channel",
+      "snapshot": {
+        "revision": 3,
+        "id": "media",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "sources": [
+          {
+            "id": "main.bed",
+            "kind": "audio",
+            "props": {
+              "src": "tone.wav",
+              "loop": true,
+              "restartOnShow": false
+            },
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          },
+          {
+            "id": "main.clip",
+            "kind": "video",
+            "props": {
+              "src": "clip.mp4",
+              "size": {
+                "width": 1280,
+                "height": 720
+              },
+              "loop": true,
+              "restartOnShow": true
+            },
+            "size": {
+              "width": 1280,
+              "height": 720
+            },
+            "audio": {
+              "volumeDb": -6,
+              "muted": false,
+              "balance": -0.5,
+              "mono": false,
+              "syncOffsetMs": 120,
+              "monitor": "monitor-and-output",
+              "tracks": [
+                1,
+                2
+              ],
+              "filters": [
+                {
+                  "kind": "gain",
+                  "id": "boost",
+                  "db": 3
+                },
+                {
+                  "kind": "compressor",
+                  "id": "glue",
+                  "thresholdDb": -18,
+                  "ratio": 4,
+                  "attackMs": 6,
+                  "releaseMs": 60,
+                  "outputDb": 0
+                }
+              ]
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "clip",
+                "sourceId": "main.clip",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 1920,
+                  "height": 1080
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 1920,
+                    "height": 1080
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "contain"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ],
+            "audio": [
+              "main.bed"
+            ]
+          }
+        ],
+        "mix": {
+          "volumeDb": -2
+        }
+      }
+    }
+  ]
+}

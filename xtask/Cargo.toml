@@ -1,0 +1,12 @@
+[package]
+name = "xtask"
+version = "0.0.0"
+edition.workspace = true
+publish = false
+
+[dependencies]
+prettyplease = "0.2"
+schemars = "0.8"
+serde_json.workspace = true
+syn = "2"
+typify = "0.10"

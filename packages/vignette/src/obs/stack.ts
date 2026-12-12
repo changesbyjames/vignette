@@ -1,15 +1,14 @@
+import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
+
 import { z } from "zod";
 
 import type { Snapshot } from "../core/snapshot.js";
 import type { StreamMessage } from "../stream/messages.js";
 import type { Target } from "../target/kernel.js";
+import { parseJson } from "../target/status-line.js";
 import type { TargetConnection, TargetStatus } from "../target/status.js";
-import { readObsErrorCode } from "./errors.js";
-import { registrySceneName } from "./naming.js";
-import { planObsStack, type ObservedObsStack, type ObsStackPlannedLayer } from "./stack-planner.js";
-import { backoff, obsTarget, SYSTEM_CLOCK, type ObsTargetOptions } from "./target.js";
-import type { ObsTransport } from "./transport.js";
-import { ObsWebSocketTransport } from "./websocket-transport.js";
+import { obsRuntimeBinary, obsTarget, type ObsTargetOptions } from "./target.js";
 
 /** One layer of a stack: a stream, kept across {@link ObsStack.set} calls by its `id`. */
 export interface ObsStackLayer {
@@ -30,7 +29,7 @@ export interface ObsStackLayer {
 }
 
 /** Options of {@link obsStack}: those of every layer's {@link obsTarget}, and the stack's own. */
-export interface ObsStackOptions extends Omit<ObsTargetOptions, "program" | "transport"> {
+export interface ObsStackOptions extends Omit<ObsTargetOptions, "program"> {
   /**
    * The stack's ID: its scene is `vignette/<id>`. A stable ID, and not the show ID of any stream
    * in it, whose registry scene has that name.
@@ -48,11 +47,6 @@ export interface ObsStackOptions extends Omit<ObsTargetOptions, "program" | "tra
    * stream stopped naming, or what an earlier run left.
    */
   readonly prune?: boolean;
-  /**
-   * Makes a connection to OBS: one for each layer's target and one for the stack's scene. Default
-   * obs-websocket. Tests pass `() => fake.client()` (`@strangecyan/vignette/obs/testing`).
-   */
-  readonly transport?: () => ObsTransport;
 }
 
 /** Where one layer is. */
@@ -96,12 +90,16 @@ export interface ObsStack {
   subscribe(listener: () => void): () => void;
   /** Resolves once the stack's scene holds what its layers currently show. */
   settled(): Promise<void>;
-  /** Stops every layer and disconnects. OBS keeps its scenes, as a target leaves them. */
+  /** Stops every layer and the stack's own runtime. OBS keeps its scenes, as a target leaves them. */
   dispose(): Promise<void>;
 }
 
-/** What a layer shows, from one snapshot. */
-type LayerView = ObsStackPlannedLayer;
+/** What a layer shows, from one snapshot: its show, that show's scenes, and the one shown. */
+interface LayerView {
+  readonly show: string;
+  readonly scenes: readonly string[];
+  readonly active: string;
+}
 
 /** One layer while the stack follows it. */
 interface Following {
@@ -119,45 +117,29 @@ interface Following {
   unsubscribe: () => void;
 }
 
-/** Scenes or the stack's items changed, so the stack's scene may need converging again. */
-const STACK_EVENTS = [
-  "SceneCreated",
-  "SceneRemoved",
-  "SceneNameChanged",
-  "SceneItemCreated",
-  "SceneItemRemoved",
-  "SceneItemListReindexed",
-  "SceneItemEnableStateChanged",
-  "CurrentSceneCollectionChanged",
-  "CurrentProgramSceneChanged",
-];
-
-/** Converging rounds in a row before a stack's scene that never settles counts as failing. */
-const MAXIMUM_ROUNDS = 8;
-
-/** `GetSceneList`, as far as the stack reads it. */
-const SceneListSchema = z.object({ scenes: z.array(z.object({ sceneName: z.string() })) });
-type SceneList = z.output<typeof SceneListSchema>;
-
-/** `GetSceneItemList` of the stack's scene, as far as the stack reads it. */
-const SceneItemListSchema = z.object({
-  sceneItems: z.array(
-    z.object({
-      sceneItemId: z.number(),
-      sceneItemIndex: z.number(),
-      sourceName: z.string(),
-      sceneItemEnabled: z.boolean(),
-    }),
-  ),
+/** One status line of `vignette-obs --stack`, with errors as their messages. */
+const StackLineSchema = z.object({
+  phase: z.enum(["idle", "connecting", "synchronising", "settled", "error", "disposed"]),
+  revision: z.object({ desired: z.number().optional(), settled: z.number().optional() }),
+  error: z.string().optional(),
+  connection: z
+    .object({
+      phase: z.enum(["connecting", "open", "retry-wait", "closed"]),
+      error: z.string().optional(),
+    })
+    .optional(),
 });
-type SceneItemList = z.output<typeof SceneItemListSchema>;
 
-/** `GetCurrentProgramScene`. */
-const ProgramSceneSchema = z.object({ currentProgramSceneName: z.string().optional() });
-type ProgramScene = z.output<typeof ProgramSceneSchema>;
+/** One status line of `vignette-obs --stack`. */
+type StackLine = z.output<typeof StackLineSchema>;
+
+/** How long the stack's runtime may take to exit once its stdin closes before it is killed. */
+const EXIT_GRACE_MS = 10_000;
 
 /**
- * Converges several streams into one OBS, over each other: see {@link ObsStack}.
+ * Converges several streams into one OBS, over each other: see {@link ObsStack}. Each layer runs
+ * its own `vignette-obs`, as {@link obsTarget} does, and one more, `vignette-obs - --stack <id>`,
+ * converges the stack's scene to what the layers' targets settled.
  *
  * ```ts
  * const stack = obsStack({ id: "program", url, password });
@@ -168,38 +150,95 @@ type ProgramScene = z.output<typeof ProgramSceneSchema>;
  * ```
  */
 export function obsStack(options: ObsStackOptions): ObsStack {
-  const {
-    id,
-    program = true,
-    prune = false,
-    transport: makeTransport,
-    clock = SYSTEM_CLOCK,
-    ...shared
-  } = options;
-  const scene = registrySceneName(id);
-  const transport = makeTransport?.() ?? new ObsWebSocketTransport();
-  const retry = options.retry ?? {};
+  const { id, program = true, prune = false, ...shared } = options;
+  const scene = `vignette/${id}`;
+  const flags: [string, string | undefined][] = [
+    ["--obs-url", options.url ?? "ws://127.0.0.1:4455"],
+    ["--password", options.password],
+  ];
+  const child = spawn(
+    options.binary ?? obsRuntimeBinary(),
+    [
+      "-",
+      "--stack",
+      id,
+      "--status-json",
+      "--quiet",
+      ...flags.flatMap(([flag, value]) => (value === undefined ? [] : [flag, value])),
+      ...(program ? [] : ["--no-program"]),
+    ],
+    { stdio: ["pipe", "pipe", "inherit"], env: { ...process.env, ...options.env } },
+  );
   const listeners = new Set<() => void>();
+  /** Errors by message, so a status that repeats a failure keeps the same `Error`. */
+  const errors = new Map<string, Error>();
   let layers: Following[] = [];
-  let programPending = program;
-  let connected = false;
-  let attempt = 0;
-  let running = false;
-  let dirty = true;
   let disposed = false;
-  let cancelRetry: () => void = () => undefined;
+  let exited = false;
+  /** The revision of what the stack's runtime was last given, and the last it settled. */
+  let revision = 0;
+  let settledRevision: number | undefined = undefined;
+  let sent: string | undefined = undefined;
   let own: Omit<ObsStackStatus, "layers"> = { phase: "idle" };
   let status: ObsStackStatus = { ...own, layers: [] };
+
+  const errorOf = (message: string): Error => {
+    const known = errors.get(message);
+    if (known !== undefined) return known;
+    const error = new Error(message);
+    errors.set(message, error);
+    return error;
+  };
 
   function notify(): void {
     status = { ...own, layers: layerStatuses() };
     for (const listener of [...listeners]) listener();
   }
 
-  function report(changes: Partial<Omit<ObsStackStatus, "layers">>): void {
-    own = { ...own, ...changes };
+  createInterface({ input: child.stdout }).on("line", (text) => {
+    // Each status line the stack's runtime writes becomes the stack's own status, its errors as
+    // `Error`s; a line after disposal, or one that does not parse, is dropped.
+    const parsed = StackLineSchema.safeParse(parseJson(text));
+    if (!parsed.success || disposed) return;
+    const line: StackLine = parsed.data;
+    const { phase, error, connection } = line;
+    settledRevision = line.revision.settled;
+    own = {
+      phase,
+      error: error === undefined ? undefined : errorOf(error),
+      connection:
+        connection === undefined
+          ? undefined
+          : {
+              phase: connection.phase,
+              error: connection.error === undefined ? undefined : errorOf(connection.error),
+            },
+    };
     notify();
-  }
+  });
+  let markExited: () => void = () => undefined;
+  const exit = new Promise<void>((resolve) => {
+    markExited = resolve;
+  });
+  child.on("error", (error) => {
+    exited = true;
+    markExited();
+    own = {
+      ...own,
+      phase: "error",
+      error: new Error(`The OBS runtime could not start: ${error.message}`, { cause: error }),
+    };
+    notify();
+  });
+  child.once("exit", (code, signal) => {
+    exited = true;
+    if (!disposed) {
+      const message = `The OBS stack runtime exited with ${signal ?? `code ${String(code)}`}.`;
+      own = { ...own, phase: "error", error: new Error(message) };
+      notify();
+    }
+    markExited();
+  });
 
   /** Each layer's status, with why one is left out. */
   function layerStatuses(): readonly ObsStackLayerStatus[] {
@@ -236,7 +275,7 @@ export function obsStack(options: ObsStackOptions): ObsStack {
   }
 
   /** What the stack's scene should nest: every layer with a settled view, bottom first. */
-  function plannedLayers(): readonly ObsStackPlannedLayer[] {
+  function plannedLayers(): readonly LayerView[] {
     const problems = layerProblems();
     return layers.flatMap((layer) =>
       layer.shown === undefined || problems.has(layer.id) ? [] : [layer.shown],
@@ -244,134 +283,30 @@ export function obsStack(options: ObsStackOptions): ObsStack {
   }
 
   /** The shows whose scenes stay under `prune`; undefined while a layer's show is unknown. */
-  function kept(): ReadonlySet<string> | undefined {
+  function kept(): readonly string[] | undefined {
     if (!prune) return undefined;
     const shows = layers.map((layer) => layer.show ?? layer.declared);
     if (shows.some((show) => show === undefined)) return undefined;
-    return new Set(shows.filter((show) => show !== undefined));
+    return [...new Set(shows.filter((show) => show !== undefined))];
   }
 
-  /** Converge the stack's scene again soon. */
-  function poke(): void {
-    dirty = true;
-    if (!running && !disposed) void run();
+  /** Gives the stack's runtime what the layers show now, when that changed. */
+  function push(): void {
+    if (disposed || exited || !child.stdin.writable) return;
+    const desired = JSON.stringify({ layers: plannedLayers(), keep: kept() ?? null });
+    if (desired === sent) return;
+    sent = desired;
+    revision += 1;
+    const line = JSON.stringify({ revision, layers: plannedLayers(), keep: kept() ?? null });
+    child.stdin.write(`${line}\n`);
   }
-
-  /** Converges, or schedules a retry when that fails; then reports where it got to. */
-  async function run(): Promise<void> {
-    running = true;
-    try {
-      await converge();
-    } catch (cause) {
-      if (!disposed) retryLater(cause instanceof Error ? cause : new Error(String(cause)));
-    } finally {
-      running = false;
-    }
-    if (disposed) return;
-    notify();
-    // Something asked again while the last round was executing.
-    if (dirty && own.phase !== "error") void run();
-  }
-
-  /**
-   * Rounds while asked to look again. A round that changed something looks again at once, to see
-   * what it did; more such rounds in a row than the most mean the scene never settles, a failure.
-   */
-  async function converge(): Promise<void> {
-    let rounds = 0;
-    while (dirty && !disposed) {
-      dirty = false;
-      const changed = await round();
-      rounds = changed ? rounds + 1 : 0;
-      if (rounds > MAXIMUM_ROUNDS) throw new Error(`The stack scene '${scene}' did not settle.`);
-    }
-  }
-
-  /** Observes, plans and executes once; says whether it changed anything. */
-  async function round(): Promise<boolean> {
-    if (!connected) await connect();
-    const planned = plannedLayers();
-    const observed = await observe();
-    const plan = planObsStack({
-      scene,
-      layers: planned,
-      observed,
-      program: programPending,
-      keep: kept(),
-    });
-    if (plan.length === 0) {
-      // The program is set once, so an operator's later switch stands.
-      if (observed.program === scene) programPending = false;
-      attempt = 0;
-      own = { ...own, phase: "settled", error: undefined };
-      return false;
-    }
-    report({ phase: "synchronising" });
-    for (const request of plan) await transport.call(request.requestType, request.requestData);
-    dirty = true;
-    return true;
-  }
-
-  async function connect(): Promise<void> {
-    report({ phase: "connecting", connection: { phase: "connecting" } });
-    await transport.connect({
-      url: options.url ?? "ws://127.0.0.1:4455",
-      password: options.password,
-      rpcVersion: 1,
-    });
-    connected = true;
-    report({ connection: { phase: "open" } });
-  }
-
-  async function observe(): Promise<ObservedObsStack> {
-    const list: SceneList = SceneListSchema.parse(await transport.call("GetSceneList"));
-    const scenes = list.scenes.map((entry) => entry.sceneName);
-    const current: ProgramScene = ProgramSceneSchema.parse(
-      await transport.call("GetCurrentProgramScene"),
-    );
-    const programScene = current.currentProgramSceneName;
-    if (!scenes.includes(scene)) return { scenes, program: programScene };
-    const items: SceneItemList = SceneItemListSchema.parse(
-      await transport.call("GetSceneItemList", { sceneName: scene }),
-    );
-    return { scenes, items: items.sceneItems, program: programScene };
-  }
-
-  /** Waits with backoff, reconnecting first: a failed request may mean OBS went away. */
-  function retryLater(error: Error): void {
-    const delay = backoff(attempt, retry, clock.random());
-    attempt += 1;
-    connected = false;
-    void transport.disconnect().catch(() => undefined);
-    report({ phase: "error", error, connection: { phase: "retry-wait", error } });
-    cancelRetry();
-    cancelRetry = clock.schedule(delay, () => {
-      own = { ...own, phase: "connecting" };
-      poke();
-    });
-  }
-
-  const unsubscribeEvents = [
-    ...STACK_EVENTS.map((event) => transport.on(event, poke)),
-    transport.on("ConnectionClosed", (cause) => {
-      // OBS went away while connected: retry, naming the close code when an abrupt close gives no
-      // reason. A close the stack caused itself (disposing, or dropping a failed connection) is not.
-      if (disposed || !connected) return;
-      const code = readObsErrorCode(cause);
-      const suffix = code === undefined ? "" : ` (code ${String(code)})`;
-      retryLater(cause instanceof Error ? cause : new Error(`The OBS connection closed${suffix}.`));
-    }),
-  ];
 
   /** Starts following a new layer with its own target, which never touches the program scene. */
   function follow(layer: ObsStackLayer): Following {
-    const sources = layer.sources ?? shared.sources;
     const target = obsTarget({
       ...shared,
-      sources,
-      clock,
+      sources: layer.sources ?? shared.sources,
       program: false,
-      transport: makeTransport?.(),
     });
     const following: Following = {
       id: layer.id,
@@ -388,6 +323,7 @@ export function obsStack(options: ObsStackOptions): ObsStack {
           if (following.show !== message.snapshot.id) {
             following.show = message.snapshot.id;
             notify();
+            push();
           }
         }
         yield message;
@@ -398,11 +334,11 @@ export function obsStack(options: ObsStackOptions): ObsStack {
       const settled = target.status.revision.settled;
       const view = settled === undefined ? undefined : following.pending.get(settled);
       if (settled !== undefined && view !== undefined) {
-        for (const revision of following.pending.keys()) {
-          if (revision <= settled) following.pending.delete(revision);
+        for (const pending of following.pending.keys()) {
+          if (pending <= settled) following.pending.delete(pending);
         }
         following.shown = view;
-        poke();
+        push();
       }
       notify();
     });
@@ -415,16 +351,16 @@ export function obsStack(options: ObsStackOptions): ObsStack {
     set(next) {
       if (disposed) return;
       const current = new Map(layers.map((layer) => [layer.id, layer]));
-      const kept = new Set(next.map((layer) => layer.id));
+      const keep = new Set(next.map((layer) => layer.id));
       for (const layer of layers) {
-        if (kept.has(layer.id)) continue;
+        if (keep.has(layer.id)) continue;
         layer.unsubscribe();
         layer.stop();
         void layer.target.dispose();
       }
       layers = next.map((layer) => current.get(layer.id) ?? follow(layer));
       notify();
-      poke();
+      push();
     },
     get status() {
       return status;
@@ -437,9 +373,10 @@ export function obsStack(options: ObsStackOptions): ObsStack {
     },
     settled() {
       return new Promise((resolve) => {
-        // Settled is a converged scene with nothing more asked of it, or a stack that is gone.
+        // Settled is the stack's scene holding the latest it was given, or a stack that is gone.
         const check = () => {
-          if (disposed || (own.phase === "settled" && !dirty && !running)) {
+          const caughtUp = settledRevision !== undefined && settledRevision >= revision;
+          if (disposed || (own.phase === "settled" && caughtUp)) {
             listeners.delete(check);
             resolve();
           }
@@ -451,17 +388,18 @@ export function obsStack(options: ObsStackOptions): ObsStack {
     async dispose() {
       if (disposed) return;
       disposed = true;
-      cancelRetry();
-      for (const unsubscribe of unsubscribeEvents) unsubscribe();
       const stopping = layers;
       layers = [];
       for (const layer of stopping) {
         layer.unsubscribe();
         layer.stop();
       }
-      await Promise.all(stopping.map((layer) => layer.target.dispose()));
-      await transport.disconnect().catch(() => undefined);
-      report({ phase: "disposed" });
+      child.stdin.end();
+      const timer = setTimeout(() => child.kill("SIGKILL"), EXIT_GRACE_MS);
+      await Promise.all([...stopping.map((layer) => layer.target.dispose()), exit]);
+      clearTimeout(timer);
+      own = { ...own, phase: "disposed" };
+      notify();
     },
   };
 }

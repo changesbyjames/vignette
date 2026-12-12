@@ -1,0 +1,1647 @@
+{
+  "recordedWith": "vignette-obs (Rust runtime)",
+  "steps": [
+    {
+      "state": {
+        "programScene": null,
+        "scenes": {
+          "vignette/plugin": {
+            "items": [
+              {
+                "source": "vignette/plugin/main.a",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/plugin/main.b",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/plugin/main.c",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/plugin/main": {
+            "items": [
+              {
+                "source": "vignette/plugin/main.a",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 640,
+                  "boundsHeight": 360,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/plugin/main.b",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 640,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 640,
+                  "boundsHeight": 360,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/plugin/main.c",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 400,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 640,
+                  "boundsHeight": 200,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/plugin/main.a": {
+            "kind": "browser_source",
+            "settings": {
+              "is_local_file": true,
+              "local_file": "{dir}/sources/d8bf4f7b6112536df19db7f1d2c61776.html",
+              "width": 640,
+              "height": 360,
+              "vignette_probe": {
+                "label": "a1",
+                "loads": 1,
+                "generation": 1,
+                "updates": 0,
+                "canvas": "1920x1080",
+                "asset": "{dir}/assets/22ef135195856df723fe073c4d30771fa4d448b38914d043bdb49e34f966a8e0.png",
+                "portAssigned": true
+              }
+            },
+            "audio": {
+              "muted": false,
+              "volumeDb": -6,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          },
+          "vignette/plugin/main.b": {
+            "kind": "browser_source",
+            "settings": {
+              "url": "{origin}/frames.html?frame=Lower&source=main.b&stream={origin:encoded}%2Fstream%3Fsource%3Dmain.b",
+              "width": 640,
+              "height": 360,
+              "vignette_probe": {
+                "label": "b1",
+                "loads": 1,
+                "generation": 1,
+                "updates": 0,
+                "canvas": "1920x1080",
+                "asset": "",
+                "portAssigned": true
+              }
+            },
+            "audio": {
+              "muted": true,
+              "volumeDb": 0,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          },
+          "vignette/plugin/main.c": {
+            "kind": "browser_source",
+            "settings": {
+              "url": "about:blank",
+              "width": 640,
+              "height": 200,
+              "vignette_probe": {
+                "label": "c",
+                "loads": 1,
+                "generation": 1,
+                "updates": 0,
+                "canvas": "1920x1080",
+                "asset": "",
+                "portAssigned": true
+              }
+            },
+            "audio": {
+              "muted": true,
+              "volumeDb": 0,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          }
+        },
+        "files": {
+          "{dir}/sources/d8bf4f7b6112536df19db7f1d2c61776.html": "sha256-0dq9w+8NL9Goe5elRL0fk2sW9R6AO7UpujlbHXnkXn4="
+        }
+      },
+      "commands": [],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.a": "live",
+          "main.b": "live",
+          "main.c": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    },
+    {
+      "state": {
+        "programScene": null,
+        "scenes": {
+          "vignette/plugin": {
+            "items": [
+              {
+                "source": "vignette/plugin/main.a",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/plugin/main.b",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/plugin/main.c",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/plugin/main": {
+            "items": [
+              {
+                "source": "vignette/plugin/main.a",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 640,
+                  "boundsHeight": 360,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/plugin/main.b",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 640,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 640,
+                  "boundsHeight": 360,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/plugin/main.c",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 400,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 800,
+                  "boundsHeight": 200,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/plugin/main.a": {
+            "kind": "browser_source",
+            "settings": {
+              "is_local_file": true,
+              "local_file": "{dir}/sources/d8bf4f7b6112536df19db7f1d2c61776.html",
+              "width": 640,
+              "height": 360,
+              "vignette_probe": {
+                "label": "a2",
+                "loads": 1,
+                "generation": 1,
+                "updates": 1,
+                "canvas": "1920x1080",
+                "asset": "{dir}/assets/22ef135195856df723fe073c4d30771fa4d448b38914d043bdb49e34f966a8e0.png",
+                "portAssigned": true
+              }
+            },
+            "audio": {
+              "muted": false,
+              "volumeDb": -6,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          },
+          "vignette/plugin/main.b": {
+            "kind": "browser_source",
+            "settings": {
+              "url": "{origin}/frames.html?frame=Lower&source=main.b&stream={origin:encoded}%2Fstream%3Fsource%3Dmain.b",
+              "width": 640,
+              "height": 360,
+              "vignette_probe": {
+                "label": "b2",
+                "loads": 1,
+                "generation": 2,
+                "updates": 0,
+                "canvas": "1920x1080",
+                "asset": "",
+                "portAssigned": true
+              }
+            },
+            "audio": {
+              "muted": true,
+              "volumeDb": 0,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          },
+          "vignette/plugin/main.c": {
+            "kind": "browser_source",
+            "settings": {
+              "url": "about:blank",
+              "width": 800,
+              "height": 200,
+              "vignette_probe": {
+                "label": "c",
+                "loads": 1,
+                "generation": 1,
+                "updates": 1,
+                "canvas": "1920x1080",
+                "asset": "",
+                "portAssigned": true
+              }
+            },
+            "audio": {
+              "muted": true,
+              "volumeDb": 0,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          }
+        },
+        "files": {
+          "{dir}/sources/d8bf4f7b6112536df19db7f1d2c61776.html": "sha256-AkxUv0QhbZHvHF8e77++G8lYuC2rnGf99/1K9n8A38U="
+        }
+      },
+      "commands": [
+        {
+          "requestType": "CallVendorRequest",
+          "inputName": "vignette/plugin/main.a",
+          "requestData": {
+            "vendorName": "vignette-conformance",
+            "requestType": "probe",
+            "requestData": {
+              "lifecycle": "update",
+              "label": "a2"
+            }
+          }
+        },
+        {
+          "requestType": "CallVendorRequest",
+          "inputName": "vignette/plugin/main.b",
+          "requestData": {
+            "vendorName": "vignette-conformance",
+            "requestType": "probe",
+            "requestData": {
+              "lifecycle": "dispose",
+              "label": "b1"
+            }
+          }
+        },
+        {
+          "requestType": "CallVendorRequest",
+          "inputName": "vignette/plugin/main.c",
+          "requestData": {
+            "vendorName": "vignette-conformance",
+            "requestType": "probe",
+            "requestData": {
+              "lifecycle": "update",
+              "label": "c"
+            }
+          }
+        }
+      ],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.a": "live",
+          "main.b": "live",
+          "main.c": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    },
+    {
+      "state": {
+        "programScene": null,
+        "scenes": {
+          "vignette/plugin": {
+            "items": [
+              {
+                "source": "vignette/plugin/main.a",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/plugin/main.b",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/plugin/main.c",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/plugin/main": {
+            "items": [
+              {
+                "source": "vignette/plugin/main.a",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 640,
+                  "boundsHeight": 360,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/plugin/main.b",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 640,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 640,
+                  "boundsHeight": 360,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/plugin/main.c",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 400,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 800,
+                  "boundsHeight": 200,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/plugin/main.a": {
+            "kind": "browser_source",
+            "settings": {
+              "is_local_file": true,
+              "local_file": "{dir}/sources/d8bf4f7b6112536df19db7f1d2c61776.html",
+              "width": 640,
+              "height": 360,
+              "vignette_probe": {
+                "label": "a2",
+                "loads": 1,
+                "generation": 1,
+                "updates": 1,
+                "canvas": "1920x1080",
+                "asset": "{dir}/assets/22ef135195856df723fe073c4d30771fa4d448b38914d043bdb49e34f966a8e0.png",
+                "portAssigned": true
+              }
+            },
+            "audio": {
+              "muted": false,
+              "volumeDb": -6,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          },
+          "vignette/plugin/main.b": {
+            "kind": "browser_source",
+            "settings": {
+              "url": "{origin}/frames.html?frame=Lower&source=main.b&stream={origin:encoded}%2Fstream%3Fsource%3Dmain.b",
+              "width": 640,
+              "height": 360,
+              "vignette_probe": {
+                "label": "b2",
+                "loads": 1,
+                "generation": 2,
+                "updates": 0,
+                "canvas": "1920x1080",
+                "asset": "",
+                "portAssigned": true
+              }
+            },
+            "audio": {
+              "muted": true,
+              "volumeDb": 0,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          },
+          "vignette/plugin/main.c": {
+            "kind": "browser_source",
+            "settings": {
+              "url": "about:blank",
+              "width": 800,
+              "height": 200,
+              "vignette_probe": {
+                "label": "c",
+                "loads": 1,
+                "generation": 1,
+                "updates": 1,
+                "canvas": "1920x1080",
+                "asset": "",
+                "portAssigned": true
+              }
+            },
+            "audio": {
+              "muted": true,
+              "volumeDb": 0,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          }
+        },
+        "files": {
+          "{dir}/sources/d8bf4f7b6112536df19db7f1d2c61776.html": "sha256-AkxUv0QhbZHvHF8e77++G8lYuC2rnGf99/1K9n8A38U="
+        }
+      },
+      "commands": [
+        {
+          "requestType": "CallVendorRequest",
+          "inputName": "vignette/plugin/main.a",
+          "requestData": {
+            "vendorName": "vignette-conformance",
+            "requestType": "probe",
+            "requestData": {
+              "lifecycle": "event:probe:ping",
+              "label": "a2"
+            }
+          }
+        }
+      ],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.a": "live",
+          "main.b": "live",
+          "main.c": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    },
+    {
+      "state": {
+        "programScene": null,
+        "scenes": {
+          "vignette/plugin": {
+            "items": [
+              {
+                "source": "vignette/plugin/main.a",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/plugin/main.b",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/plugin/main.c",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/plugin/main": {
+            "items": [
+              {
+                "source": "vignette/plugin/main.a",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 640,
+                  "boundsHeight": 360,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/plugin/main.b",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 640,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 640,
+                  "boundsHeight": 360,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/plugin/main.c",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 400,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 800,
+                  "boundsHeight": 200,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/plugin/main.a": {
+            "kind": "browser_source",
+            "settings": {
+              "is_local_file": true,
+              "local_file": "{dir}/sources/d8bf4f7b6112536df19db7f1d2c61776.html",
+              "width": 640,
+              "height": 360,
+              "vignette_probe": {
+                "label": "a2",
+                "loads": 1,
+                "generation": 1,
+                "updates": 1,
+                "canvas": "1920x1080",
+                "asset": "{dir}/assets/22ef135195856df723fe073c4d30771fa4d448b38914d043bdb49e34f966a8e0.png",
+                "portAssigned": true
+              }
+            },
+            "audio": {
+              "muted": false,
+              "volumeDb": -6,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          },
+          "vignette/plugin/main.b": {
+            "kind": "browser_source",
+            "settings": {
+              "url": "{origin}/frames.html?frame=Lower&source=main.b&stream={origin:encoded}%2Fstream%3Fsource%3Dmain.b",
+              "width": 640,
+              "height": 360,
+              "vignette_probe": {
+                "label": "b2",
+                "loads": 1,
+                "generation": 2,
+                "updates": 0,
+                "canvas": "1920x1080",
+                "asset": "",
+                "portAssigned": true
+              }
+            },
+            "audio": {
+              "muted": true,
+              "volumeDb": 0,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          },
+          "vignette/plugin/main.c": {
+            "kind": "browser_source",
+            "settings": {
+              "url": "about:blank",
+              "width": 800,
+              "height": 200,
+              "vignette_probe": {
+                "label": "c",
+                "loads": 1,
+                "generation": 1,
+                "updates": 1,
+                "canvas": "1920x1080",
+                "asset": "",
+                "portAssigned": true
+              }
+            },
+            "audio": {
+              "muted": true,
+              "volumeDb": 0,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          }
+        },
+        "files": {
+          "{dir}/sources/d8bf4f7b6112536df19db7f1d2c61776.html": "sha256-AkxUv0QhbZHvHF8e77++G8lYuC2rnGf99/1K9n8A38U="
+        }
+      },
+      "commands": [
+        {
+          "requestType": "CallVendorRequest",
+          "inputName": "vignette/plugin/main.a",
+          "requestData": {
+            "vendorName": "vignette-conformance",
+            "requestType": "probe",
+            "requestData": {
+              "lifecycle": "event:probe:all",
+              "label": "a2"
+            }
+          }
+        },
+        {
+          "requestType": "CallVendorRequest",
+          "inputName": "vignette/plugin/main.b",
+          "requestData": {
+            "vendorName": "vignette-conformance",
+            "requestType": "probe",
+            "requestData": {
+              "lifecycle": "event:probe:all",
+              "label": "b2"
+            }
+          }
+        },
+        {
+          "requestType": "CallVendorRequest",
+          "inputName": "vignette/plugin/main.c",
+          "requestData": {
+            "vendorName": "vignette-conformance",
+            "requestType": "probe",
+            "requestData": {
+              "lifecycle": "event:probe:all",
+              "label": "c"
+            }
+          }
+        }
+      ],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.a": "live",
+          "main.b": "live",
+          "main.c": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    },
+    {
+      "state": {
+        "programScene": null,
+        "scenes": {
+          "vignette/plugin": {
+            "items": [
+              {
+                "source": "vignette/plugin/main.a",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/plugin/main.b",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/plugin/main.c",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/plugin/main": {
+            "items": [
+              {
+                "source": "vignette/plugin/main.a",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 640,
+                  "boundsHeight": 360,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/plugin/main.b",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 640,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 640,
+                  "boundsHeight": 360,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/plugin/main.c",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 400,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 800,
+                  "boundsHeight": 200,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/plugin/main.a": {
+            "kind": "browser_source",
+            "settings": {
+              "is_local_file": true,
+              "local_file": "{dir}/sources/d8bf4f7b6112536df19db7f1d2c61776.html",
+              "width": 640,
+              "height": 360,
+              "vignette_probe": {
+                "label": "a2",
+                "loads": 1,
+                "generation": 1,
+                "updates": 1,
+                "canvas": "1920x1080",
+                "asset": "{dir}/assets/22ef135195856df723fe073c4d30771fa4d448b38914d043bdb49e34f966a8e0.png",
+                "portAssigned": true
+              }
+            },
+            "audio": {
+              "muted": false,
+              "volumeDb": -6,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          },
+          "vignette/plugin/main.b": {
+            "kind": "browser_source",
+            "settings": {
+              "url": "{origin}/frames.html?frame=Lower&source=main.b&stream={origin:encoded}%2Fstream%3Fsource%3Dmain.b",
+              "width": 640,
+              "height": 360,
+              "vignette_probe": {
+                "label": "b2",
+                "loads": 1,
+                "generation": 2,
+                "updates": 0,
+                "canvas": "1920x1080",
+                "asset": "",
+                "portAssigned": true
+              }
+            },
+            "audio": {
+              "muted": true,
+              "volumeDb": 0,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          },
+          "vignette/plugin/main.c": {
+            "kind": "browser_source",
+            "settings": {
+              "url": "about:blank",
+              "width": 800,
+              "height": 200,
+              "vignette_probe": {
+                "label": "c",
+                "loads": 1,
+                "generation": 1,
+                "updates": 1,
+                "canvas": "1920x1080",
+                "asset": "",
+                "portAssigned": true
+              }
+            },
+            "audio": {
+              "muted": true,
+              "volumeDb": 0,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          }
+        },
+        "files": {
+          "{dir}/sources/d8bf4f7b6112536df19db7f1d2c61776.html": "sha256-AkxUv0QhbZHvHF8e77++G8lYuC2rnGf99/1K9n8A38U="
+        }
+      },
+      "commands": [
+        {
+          "requestType": "CallVendorRequest",
+          "inputName": "vignette/plugin/main.a",
+          "requestData": {
+            "vendorName": "vignette-conformance",
+            "requestType": "probe",
+            "requestData": {
+              "lifecycle": "dispose",
+              "label": "a2"
+            }
+          }
+        }
+      ],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.a": "error",
+          "main.b": "live",
+          "main.c": "live",
+          "main.d": "error"
+        },
+        "sourceErrors": [
+          "main.a",
+          "main.d"
+        ],
+        "error": false,
+        "connection": "open"
+      }
+    },
+    {
+      "state": {
+        "programScene": null,
+        "scenes": {
+          "vignette/plugin": {
+            "items": [
+              {
+                "source": "vignette/plugin/main.a",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/plugin/main.c",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/plugin/main": {
+            "items": [
+              {
+                "source": "vignette/plugin/main.a",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 640,
+                  "boundsHeight": 360,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/plugin/main.c",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 400,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 800,
+                  "boundsHeight": 200,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/plugin/main.a": {
+            "kind": "browser_source",
+            "settings": {
+              "is_local_file": true,
+              "local_file": "{dir}/sources/d8bf4f7b6112536df19db7f1d2c61776.html",
+              "width": 640,
+              "height": 360,
+              "vignette_probe": {
+                "label": "a3",
+                "loads": 1,
+                "generation": 2,
+                "updates": 0,
+                "canvas": "1920x1080",
+                "asset": "{dir}/assets/22ef135195856df723fe073c4d30771fa4d448b38914d043bdb49e34f966a8e0.png",
+                "portAssigned": true
+              }
+            },
+            "audio": {
+              "muted": false,
+              "volumeDb": -6,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          },
+          "vignette/plugin/main.c": {
+            "kind": "browser_source",
+            "settings": {
+              "url": "about:blank",
+              "width": 800,
+              "height": 200,
+              "vignette_probe": {
+                "label": "c",
+                "loads": 1,
+                "generation": 1,
+                "updates": 1,
+                "canvas": "1920x1080",
+                "asset": "",
+                "portAssigned": true
+              }
+            },
+            "audio": {
+              "muted": true,
+              "volumeDb": 0,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          }
+        },
+        "files": {
+          "{dir}/sources/d8bf4f7b6112536df19db7f1d2c61776.html": "sha256-v4Wl0BVgGpTSelATj5iCef5V6f5wi2Vk1Gwisq/4lpY="
+        }
+      },
+      "commands": [],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.a": "live",
+          "main.c": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    },
+    {
+      "state": {
+        "programScene": null,
+        "scenes": {
+          "vignette/plugin": {
+            "items": [
+              {
+                "source": "vignette/plugin/main.a",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/plugin/main.c",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/plugin/main": {
+            "items": [
+              {
+                "source": "vignette/plugin/main.a",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 640,
+                  "boundsHeight": 360,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/plugin/main.c",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 400,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 800,
+                  "boundsHeight": 200,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/plugin/main.a": {
+            "kind": "browser_source",
+            "settings": {
+              "is_local_file": true,
+              "local_file": "{dir}/sources/d8bf4f7b6112536df19db7f1d2c61776.html",
+              "width": 640,
+              "height": 360,
+              "vignette_probe": {
+                "label": "a3",
+                "loads": 1,
+                "generation": 1,
+                "updates": 0,
+                "canvas": "1920x1080",
+                "asset": "{dir}/assets/22ef135195856df723fe073c4d30771fa4d448b38914d043bdb49e34f966a8e0.png",
+                "portAssigned": true
+              }
+            },
+            "audio": {
+              "muted": false,
+              "volumeDb": -6,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          },
+          "vignette/plugin/main.c": {
+            "kind": "browser_source",
+            "settings": {
+              "url": "about:blank",
+              "width": 800,
+              "height": 200,
+              "vignette_probe": {
+                "label": "c",
+                "loads": 1,
+                "generation": 1,
+                "updates": 0,
+                "canvas": "1920x1080",
+                "asset": "",
+                "portAssigned": true
+              }
+            },
+            "audio": {
+              "muted": true,
+              "volumeDb": 0,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          }
+        },
+        "files": {
+          "{dir}/sources/d8bf4f7b6112536df19db7f1d2c61776.html": "sha256-v4Wl0BVgGpTSelATj5iCef5V6f5wi2Vk1Gwisq/4lpY="
+        }
+      },
+      "commands": [
+        {
+          "requestType": "CallVendorRequest",
+          "inputName": "vignette/plugin/main.a",
+          "requestData": {
+            "vendorName": "vignette-conformance",
+            "requestType": "probe",
+            "requestData": {
+              "lifecycle": "dispose",
+              "label": "a3"
+            }
+          }
+        },
+        {
+          "requestType": "CallVendorRequest",
+          "inputName": "vignette/plugin/main.c",
+          "requestData": {
+            "vendorName": "vignette-conformance",
+            "requestType": "probe",
+            "requestData": {
+              "lifecycle": "dispose",
+              "label": "c"
+            }
+          }
+        }
+      ],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.a": "live",
+          "main.c": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    },
+    {
+      "state": {
+        "programScene": null,
+        "scenes": {
+          "vignette/plugin": {
+            "items": [
+              {
+                "source": "vignette/plugin/main.a",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              },
+              {
+                "source": "vignette/plugin/main.c",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/plugin/main": {
+            "items": [
+              {
+                "source": "vignette/plugin/main.a",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 640,
+                  "boundsHeight": 360,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              },
+              {
+                "source": "vignette/plugin/main.c",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 400,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 800,
+                  "boundsHeight": 200,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/plugin/main.a": {
+            "kind": "browser_source",
+            "settings": {
+              "is_local_file": true,
+              "local_file": "{dir}/sources/d8bf4f7b6112536df19db7f1d2c61776.html",
+              "width": 640,
+              "height": 360,
+              "vignette_probe": {
+                "label": "a3",
+                "loads": 1,
+                "generation": 1,
+                "updates": 0,
+                "canvas": "1920x1080",
+                "asset": "{dir}/assets/22ef135195856df723fe073c4d30771fa4d448b38914d043bdb49e34f966a8e0.png",
+                "portAssigned": true
+              }
+            },
+            "audio": {
+              "muted": false,
+              "volumeDb": -6,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          },
+          "vignette/plugin/main.c": {
+            "kind": "browser_source",
+            "settings": {
+              "url": "about:blank",
+              "width": 800,
+              "height": 200,
+              "vignette_probe": {
+                "label": "c",
+                "loads": 1,
+                "generation": 1,
+                "updates": 0,
+                "canvas": "1920x1080",
+                "asset": "",
+                "portAssigned": true
+              }
+            },
+            "audio": {
+              "muted": true,
+              "volumeDb": 0,
+              "balance": 0.5,
+              "syncOffsetMs": 0,
+              "monitorType": "OBS_MONITORING_TYPE_NONE",
+              "tracks": {
+                "1": true,
+                "2": true,
+                "3": true,
+                "4": true,
+                "5": true,
+                "6": true
+              }
+            },
+            "filters": []
+          }
+        },
+        "files": {
+          "{dir}/sources/d8bf4f7b6112536df19db7f1d2c61776.html": "sha256-v4Wl0BVgGpTSelATj5iCef5V6f5wi2Vk1Gwisq/4lpY="
+        }
+      },
+      "commands": [
+        {
+          "requestType": "CallVendorRequest",
+          "inputName": "vignette/plugin/main.c",
+          "requestData": {
+            "vendorName": "vignette-conformance",
+            "requestType": "probe",
+            "requestData": {
+              "lifecycle": "dispose",
+              "label": "c"
+            }
+          }
+        }
+      ],
+      "status": {
+        "phase": "error",
+        "sources": {
+          "main.a": "live",
+          "main.c": "live"
+        },
+        "sourceErrors": [],
+        "error": true,
+        "connection": "open"
+      }
+    }
+  ]
+}

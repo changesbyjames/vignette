@@ -1,0 +1,52 @@
+[package]
+name = "vignette-obs"
+description = "Converge OBS Studio to a Vignette show's stream: the OBS runtime as a library."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+# The planner fixtures are for this repository's tests, not for dependents.
+exclude = ["tests/fixtures"]
+keywords = ["obs", "obs-websocket", "broadcast", "vignette"]
+categories = ["multimedia", "api-bindings"]
+
+[features]
+default = ["sse", "websocket-stream", "builtins", "process-plugins"]
+## Read streams over server-sent events (`http:` and `https:` URLs).
+sse = ["vignette-target/sse"]
+## Read streams over WebSockets (`ws:` and `wss:` URLs).
+websocket-stream = ["vignette-target/websocket-stream"]
+## The built-in source plugins: color, image, video, audio, browser, frame and text.
+builtins = []
+## Source plugins that run as separate processes, speaking JSON-RPC over stdio.
+process-plugins = []
+## Test doubles: a manual clock.
+testing = []
+
+[dependencies]
+base64.workspace = true
+bytes.workspace = true
+fastrand.workspace = true
+futures-util.workspace = true
+hex.workspace = true
+indexmap.workspace = true
+regress.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+url.workspace = true
+vignette-target = { workspace = true, default-features = false }
+
+[dev-dependencies]
+proptest = "1"
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

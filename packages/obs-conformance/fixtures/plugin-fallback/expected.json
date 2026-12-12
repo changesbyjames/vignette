@@ -1,0 +1,76 @@
+{
+  "recordedWith": "vignette obs (TypeScript reference runtime)",
+  "steps": [
+    {
+      "state": {
+        "programScene": null,
+        "scenes": {
+          "vignette/plugin-fallback": {
+            "items": [
+              {
+                "source": "vignette/plugin-fallback/main.p",
+                "enabled": false,
+                "transform": {
+                  "cropToBounds": false
+                }
+              }
+            ]
+          },
+          "vignette/plugin-fallback/main": {
+            "items": [
+              {
+                "source": "vignette/plugin-fallback/main.p",
+                "enabled": true,
+                "transform": {
+                  "cropToBounds": false,
+                  "positionX": 0,
+                  "positionY": 0,
+                  "rotation": 0,
+                  "alignment": 5,
+                  "boundsType": "OBS_BOUNDS_STRETCH",
+                  "boundsAlignment": 5,
+                  "boundsWidth": 320,
+                  "boundsHeight": 180,
+                  "cropTop": 0,
+                  "cropRight": 0,
+                  "cropBottom": 0,
+                  "cropLeft": 0
+                }
+              }
+            ]
+          }
+        },
+        "inputs": {
+          "vignette/plugin-fallback/main.p": {
+            "kind": "color_source_v3",
+            "settings": {
+              "width": 320,
+              "height": 180,
+              "vignette_probe": {
+                "label": "fallback",
+                "loads": 1,
+                "generation": 1,
+                "updates": 0,
+                "canvas": "1920x1080",
+                "asset": "{dir}/assets/22ef135195856df723fe073c4d30771fa4d448b38914d043bdb49e34f966a8e0.png",
+                "portAssigned": true
+              }
+            },
+            "filters": []
+          }
+        },
+        "files": {}
+      },
+      "commands": [],
+      "status": {
+        "phase": "settled",
+        "sources": {
+          "main.p": "live"
+        },
+        "sourceErrors": [],
+        "error": false,
+        "connection": "open"
+      }
+    }
+  ]
+}

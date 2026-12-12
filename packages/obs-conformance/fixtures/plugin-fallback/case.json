@@ -1,0 +1,128 @@
+{
+  "description": "A plugin choosing its input kind from inputKinds: without browser_source, the probe falls back.",
+  "fake": {
+    "inputKinds": [
+      "color_source_v3",
+      "image_source",
+      "ffmpeg_source"
+    ]
+  },
+  "plugins": [
+    "probe"
+  ],
+  "setup": {
+    "kind": "setup",
+    "id": "plugin-fallback",
+    "canvas": {
+      "width": 1920,
+      "height": 1080,
+      "frameRate": 30
+    },
+    "assets": {
+      "version": "conformance",
+      "entries": [
+        {
+          "name": "clip.mp4",
+          "hash": "sha256-Uq/V+7dLbGZkxfBmia+/6LUzF/tWQ90veInXAYmX5ug="
+        },
+        {
+          "name": "logo.png",
+          "hash": "sha256-Iu8TUZWFbfcj/gc8TTB3H6TUSLOJFNBDvbSeNPlmqOA="
+        },
+        {
+          "name": "tone.wav",
+          "hash": "sha256-6HfQJ2fG2ot1M9XEw1JwMWT1mQ2ZrlfouR3ipaMnI7w="
+        }
+      ]
+    },
+    "serve": {}
+  },
+  "steps": [
+    {
+      "kind": "update",
+      "note": "a probe in an OBS without browser sources",
+      "snapshot": {
+        "revision": 1,
+        "id": "plugin-fallback",
+        "canvas": {
+          "width": 1920,
+          "height": 1080,
+          "frameRate": 30
+        },
+        "sources": [
+          {
+            "id": "main.p",
+            "kind": "probe",
+            "props": {
+              "label": "fallback",
+              "page": false,
+              "asset": "logo.png",
+              "recreate": false,
+              "fail": "none"
+            },
+            "size": {
+              "width": 320,
+              "height": 180
+            },
+            "audio": {
+              "volumeDb": 0,
+              "muted": false,
+              "balance": 0,
+              "mono": false,
+              "syncOffsetMs": 0,
+              "monitor": "off",
+              "tracks": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ],
+              "filters": []
+            }
+          }
+        ],
+        "scenes": [
+          {
+            "id": "main",
+            "items": [
+              {
+                "id": "p",
+                "sourceId": "main.p",
+                "frame": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 320,
+                  "height": 180
+                },
+                "placement": {
+                  "destination": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 320,
+                    "height": 180
+                  },
+                  "sourceCrop": {
+                    "top": 0,
+                    "right": 0,
+                    "bottom": 0,
+                    "left": 0
+                  },
+                  "alignment": {
+                    "horizontal": "center",
+                    "vertical": "center"
+                  },
+                  "fit": "stretch"
+                },
+                "visible": true,
+                "opacity": 1,
+                "rotation": 0
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
