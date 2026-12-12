@@ -580,6 +580,8 @@ fn run_sink(sink: &Sink, packets: &Receiver<Arc<Encoded>>, hub: &Hub) {
         sink.queued.fetch_sub(1, Ordering::Relaxed);
         Ok(packet)
     };
+    // The packet waking us for setup (or a new generation) may be the first keyframe.
+    let mut first = None;
     loop {
         hub.board.set(id, token, connecting(None));
         // The encoders open when the first output wants them.
@@ -588,7 +590,10 @@ fn run_sink(sink: &Sink, packets: &Receiver<Arc<Encoded>>, hub: &Hub) {
                 break setup;
             }
             match receive(Duration::from_millis(100)) {
-                Ok(_) | Err(RecvTimeoutError::Timeout) => {}
+                Ok(packet) => {
+                    first = Some(packet);
+                }
+                Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
             }
         };
@@ -598,9 +603,11 @@ fn run_sink(sink: &Sink, packets: &Receiver<Arc<Encoded>>, hub: &Hub) {
                 hub.keyframe.store(true, Ordering::Relaxed);
                 let mut open = false;
                 let ended = loop {
-                    match receive(Duration::from_millis(250)) {
-                        Ok(packet) if packet.generation != setup.generation => {
-                            // The encoders opened again: so does the output, with their parameters.
+                    match first.take().map_or_else(|| receive(Duration::from_millis(250)), Ok) {
+                        Ok(packet) if packet.generation < setup.generation => continue,
+                        Ok(packet) if packet.generation > setup.generation => {
+                            // Reopen with the new parameters before writing this packet.
+                            first = Some(packet);
                             break Some(None);
                         }
                         Ok(packet) => match muxer.write(&packet) {
@@ -646,6 +653,7 @@ fn run_sink(sink: &Sink, packets: &Receiver<Arc<Encoded>>, hub: &Hub) {
         tracing::warn!("output '{id}': {failure}");
         hub.board.set(id, token, OutputState { phase: ConnectionPhase::RetryWait, error: Some(failure), file: None });
         // Drop what arrives while waiting; the output resumes live.
+        first = None;
         let until = Instant::now() + RETRY_DELAY;
         while let Some(left) = until.checked_duration_since(Instant::now()) {
             match receive(left) {
