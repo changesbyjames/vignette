@@ -214,11 +214,6 @@ pub fn main_with(plugins: Vec<Arc<dyn SourcePlugin>>) -> ExitCode {
         if !web_running && (preview.is_none() || worker.is_finished()) {
             break;
         }
-        #[cfg(feature = "web")]
-        if let Some(web) = &chromium {
-            web.wait(preview.as_ref().map(|_| MAIN_INTERVAL));
-            continue;
-        }
         std::thread::sleep(MAIN_INTERVAL);
     }
     #[cfg(feature = "web")]
@@ -228,7 +223,7 @@ pub fn main_with(plugins: Vec<Arc<dyn SourcePlugin>>) -> ExitCode {
     worker.join().unwrap_or(ExitCode::FAILURE)
 }
 
-/// Keep polling the native preview even when Chromium has no work scheduled.
+/// How often the main thread pumps Chromium and the preview.
 const MAIN_INTERVAL: std::time::Duration = std::time::Duration::from_millis(4);
 
 async fn run(
