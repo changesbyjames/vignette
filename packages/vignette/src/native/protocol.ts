@@ -7,7 +7,7 @@ import { StatusLineSchema } from "../target/status-line.js";
 // messages in, `hello`, status, output states and statistics out.
 
 /** The protocol version this driver speaks. */
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 
 /**
  * How the program is encoded: H.264 at a constant bitrate, AAC-LC at 48 kHz stereo. Without a
@@ -131,7 +131,7 @@ export type Hello = z.output<typeof HelloSchema>;
 /** One line the runtime writes. */
 export const OutboundSchema = z.discriminatedUnion("type", [
   HelloSchema.extend({ type: z.literal("hello") }),
-  z.object({ type: z.literal("status"), status: StatusLineSchema }),
+  z.object({ type: z.literal("status"), status: StatusLineSchema, layer: z.string().optional() }),
   z.object({ type: z.literal("outputs"), outputs: z.record(z.string(), OutputStateSchema) }),
   z.object({ type: z.literal("stats"), stats: StatsReportSchema }),
 ]);

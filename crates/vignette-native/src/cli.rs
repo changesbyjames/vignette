@@ -332,13 +332,20 @@ async fn print_stats(mut stats: tokio::sync::watch::Receiver<Option<crate::Stats
     }
 }
 
-/// Reads the control protocol from stdin: configurations go to the runtime, stream messages to
-/// the stream it follows. Resolves when stdin closes. A stream message that is not valid ends the
-/// stream with its error, as a malformed SSE record does; a line that is not a message is logged
-/// and skipped.
+/// Reads the control protocol from stdin: configurations go to the runtime, layers stack the
+/// program, stream messages go to their layer's stream. Resolves when stdin closes. A stream
+/// message that is not valid ends its layer's stream with its error, as a malformed SSE record
+/// does; a line that is not a message is logged and skipped.
 fn follow_control(runtime: &Arc<NativeRuntime>) -> impl std::future::Future<Output = ()> + use<> {
-    let (sender, receiver) = tokio::sync::mpsc::channel(64);
-    runtime.follow(vignette_target::stream::MessageStream::from_receiver(receiver));
+    type Sender =
+        tokio::sync::mpsc::Sender<Result<vignette_target::stream::StreamMessage, vignette_target::stream::StreamError>>;
+    let follow = |runtime: &NativeRuntime, id: &str| -> Sender {
+        let (sender, receiver) = tokio::sync::mpsc::channel(64);
+        runtime.follow_layer(id, vignette_target::stream::MessageStream::from_receiver(receiver));
+        sender
+    };
+    let mut streams: std::collections::HashMap<String, Sender> = std::collections::HashMap::new();
+    streams.insert(String::new(), follow(runtime, ""));
     let runtime = Arc::clone(runtime);
     async move {
         let mut lines = tokio::io::BufReader::new(tokio::io::stdin()).lines();
@@ -355,12 +362,32 @@ fn follow_control(runtime: &Arc<NativeRuntime>) -> impl std::future::Future<Outp
             };
             match value.get("type").and_then(serde_json::Value::as_str) {
                 Some("stream") => {
+                    let layer = value.get("layer").and_then(serde_json::Value::as_str).unwrap_or_default();
+                    let Some(sender) = streams.get(layer) else {
+                        tracing::warn!("a stream message for layer {layer:?}, which is not one of the layers");
+                        continue;
+                    };
                     let message = value.get("message").cloned().unwrap_or_default();
                     let decoded = vignette_target::stream::decode_message_value(message);
                     if sender.send(decoded).await.is_err() {
                         tracing::warn!("the stream ended; a stream message was dropped");
                     }
                 }
+                Some("layers") => match serde_json::from_value::<Inbound>(value) {
+                    Ok(Inbound::Layers { layers }) => {
+                        let stacked = Arc::clone(&runtime);
+                        let ids = layers.clone();
+                        // Starting the pipeline again for another canvas joins threads: off the
+                        // reader's task.
+                        let _ = tokio::task::spawn_blocking(move || stacked.set_layers(ids)).await;
+                        streams.retain(|id, _| layers.contains(id));
+                        for id in layers {
+                            streams.entry(id.clone()).or_insert_with(|| follow(&runtime, &id));
+                        }
+                    }
+                    Ok(_) => {}
+                    Err(error) => tracing::warn!("layers that are not valid: {error}"),
+                },
                 Some("configure") => match serde_json::from_value::<Inbound>(value) {
                     Ok(Inbound::Configure { config, stats_seconds }) => {
                         let interval = stats_seconds
@@ -380,10 +407,10 @@ fn follow_control(runtime: &Arc<NativeRuntime>) -> impl std::future::Future<Outp
     }
 }
 
-/// Writes the control protocol to stdout: `hello`, then the status, the output states and the
-/// statistics whenever each changes; and the human status line to stderr unless quiet.
+/// Writes the control protocol to stdout: `hello`, then every layer's status, the output states
+/// and the statistics whenever each changes; and the human status lines to stderr unless quiet.
 async fn report_control(runtime: Arc<NativeRuntime>, human: bool) {
-    let mut status = runtime.watch_status();
+    let mut layers = runtime.watch_layers();
     let mut outputs = runtime.watch_outputs();
     let mut stats = runtime.watch_stats();
     let info = runtime.gpu().adapter.get_info();
@@ -402,22 +429,53 @@ async fn report_control(runtime: Arc<NativeRuntime>, human: bool) {
         let _ = stdout.flush().await;
     };
     write(hello).await;
-    let mut last_line = String::new();
-    status.mark_changed();
+    // Each layer's status comes through one channel, from a task per layer.
+    let (statuses, mut statuses_rx) = tokio::sync::mpsc::unbounded_channel::<(String, TargetStatus)>();
+    let mut forwarders: std::collections::HashMap<String, tokio::task::JoinHandle<()>> =
+        std::collections::HashMap::new();
+    let mut last_lines: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    layers.mark_changed();
     outputs.mark_changed();
+    let mut layers_open = true;
+    let (mut outputs_open, mut stats_open) = (true, true);
     // Until every watch closes, which the runtime's shutdown does after its last change.
-    let (mut status_open, mut outputs_open, mut stats_open) = (true, true, true);
-    while status_open || outputs_open || stats_open {
+    loop {
         tokio::select! {
-            changed = status.changed(), if status_open => {
-                if changed.is_err() { status_open = false; continue; }
-                let current = status.borrow_and_update().clone();
-                let line = current.describe_as("native");
-                if human && line != last_line {
-                    eprintln!("{line}");
-                    last_line = line;
+            changed = layers.changed(), if layers_open => {
+                if changed.is_err() {
+                    layers_open = false;
+                    continue;
                 }
-                write(Outbound::Status { status: current }).await;
+                let current = layers.borrow_and_update().clone();
+                // A layer dropped says nothing more; one re-added under its ID starts afresh.
+                forwarders.retain(|id, task| {
+                    let kept = current.iter().any(|layer| &layer.id == id && !task.is_finished());
+                    if !kept { task.abort(); }
+                    kept
+                });
+                for layer in current {
+                    if forwarders.contains_key(&layer.id) {
+                        continue;
+                    }
+                    let (id, mut status, statuses) = (layer.id.clone(), layer.status, statuses.clone());
+                    forwarders.insert(layer.id, tokio::spawn(async move {
+                        status.mark_changed();
+                        while status.changed().await.is_ok() {
+                            let current = status.borrow_and_update().clone();
+                            if statuses.send((id.clone(), current)).is_err() { return; }
+                        }
+                    }));
+                }
+            }
+            Some((id, status)) = statuses_rx.recv() => {
+                let label = if id.is_empty() { "native".to_owned() } else { format!("native/{id}") };
+                let line = status.describe_as(&label);
+                if human && last_lines.get(&id) != Some(&line) {
+                    eprintln!("{line}");
+                    last_lines.insert(id.clone(), line);
+                }
+                let layer = (!id.is_empty()).then_some(id);
+                write(Outbound::Status { status, layer }).await;
             }
             changed = outputs.changed(), if outputs_open => {
                 if changed.is_err() { outputs_open = false; continue; }
@@ -431,6 +489,15 @@ async fn report_control(runtime: Arc<NativeRuntime>, human: bool) {
                     write(Outbound::Stats { stats: report }).await;
                 }
             }
+            else => break,
+        }
+        if !layers_open && !outputs_open && !stats_open && forwarders.values().all(|task| task.is_finished()) {
+            // Write what the last forwarders sent, then stop.
+            while let Ok((id, status)) = statuses_rx.try_recv() {
+                let layer = (!id.is_empty()).then_some(id);
+                write(Outbound::Status { status, layer }).await;
+            }
+            break;
         }
     }
 }

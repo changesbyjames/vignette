@@ -18,6 +18,10 @@
 //!
 //! Nothing directs it but the stream. Source kinds are [`SourcePlugin`]s; the built-ins are
 //! plugins too.
+//!
+//! It can also stack several shows into one program ([`NativeRuntime::set_layers`]): each layer
+//! follows its own stream with its own sources, and the program draws every layer's active scene
+//! over the last, in the bottom layer's canvas, with each show's mix its own bus.
 
 mod audio;
 pub mod cli;
@@ -40,9 +44,9 @@ pub mod web;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use indexmap::IndexMap;
 use tokio::sync::watch;
 use vignette_target::TargetStatus;
-use vignette_target::assets::AssetStore;
 use vignette_target::kernel::{Kernel, KernelOptions};
 use vignette_target::stream::MessageStream;
 
@@ -54,7 +58,7 @@ pub use vignette_native_process::protocol::{
     Encoding, FrameInfo, OutputConfig, OutputKind, OutputState, OutputStats, ProgramConfig, SourceStats, StatsReport,
 };
 
-use medium::{Config, NativeMedium};
+use medium::{Config, NativeMedium, Program};
 
 /// Builds a [`NativeRuntime`].
 #[derive(Default)]
@@ -139,21 +143,23 @@ impl NativeRuntimeBuilder {
         let mut plugins = if self.builtins { sources::builtins() } else { Vec::new() };
         plugins.extend(self.plugins);
         let dir = self.dir.unwrap_or_else(default_dir);
-        let assets = Arc::new(AssetStore::new(dir.join("assets")));
-        let medium = NativeMedium::new(Config {
+        let program = Program::new(Config {
             plugins,
             gpu,
             dir,
-            assets: Arc::clone(&assets),
             program: self.program,
             preview: self.preview,
             stats: self.stats,
             #[cfg(feature = "web")]
             web: self.web,
         });
-        let medium = Arc::new(medium);
-        let kernel = Kernel::start(Arc::clone(&medium), KernelOptions { assets, fetch: None, kinds: None });
-        Ok(NativeRuntime { kernel, medium, following: std::sync::Mutex::new(None) })
+        let runtime = NativeRuntime {
+            program,
+            layers: std::sync::Mutex::new(IndexMap::new()),
+            order: watch::Sender::new(Vec::new()),
+        };
+        runtime.set_layers(vec![String::new()]);
+        Ok(runtime)
     }
 }
 
@@ -175,11 +181,27 @@ pub fn default_dir() -> PathBuf {
     cache.unwrap_or_else(std::env::temp_dir).join("vignette").join("native")
 }
 
+/// One layer of the program, as [`NativeRuntime::watch_layers`] reports it.
+#[derive(Debug, Clone)]
+pub struct LayerWatch {
+    /// The layer's ID; `""` for the plain layer.
+    pub id: String,
+    /// Its status, as it changes.
+    pub status: watch::Receiver<TargetStatus>,
+}
+
+/// One layer: a show's kernel, and the stream it follows.
+struct Layer {
+    medium: Arc<NativeMedium>,
+    kernel: Arc<Kernel<NativeMedium>>,
+    following: Option<u64>,
+}
+
 /// The running runtime.
 pub struct NativeRuntime {
-    kernel: Kernel<NativeMedium>,
-    medium: Arc<NativeMedium>,
-    following: std::sync::Mutex<Option<u64>>,
+    program: Arc<Program>,
+    layers: std::sync::Mutex<IndexMap<String, Layer>>,
+    order: watch::Sender<Vec<LayerWatch>>,
 }
 
 impl NativeRuntime {
@@ -188,54 +210,113 @@ impl NativeRuntime {
         NativeRuntimeBuilder { builtins: true, ..Default::default() }
     }
 
-    /// Follows `stream`, in place of any stream followed before.
+    /// Follows `stream` in the plain layer, `""`, the one a runtime starts with, in place of any
+    /// stream it followed before.
     pub fn follow(&self, stream: MessageStream) {
-        let id = self.kernel.follow(stream);
-        if let Some(previous) = self.following.lock().expect("following").replace(id) {
-            self.kernel.unfollow(previous);
-        }
+        self.follow_layer("", stream);
     }
 
-    /// The runtime's status, as it changes.
+    /// Follows `stream` in layer `id`, in place of any stream it followed before; false when there
+    /// is no such layer.
+    pub fn follow_layer(&self, id: &str, stream: MessageStream) -> bool {
+        let mut layers = self.layers.lock().expect("layers");
+        let Some(layer) = layers.get_mut(id) else { return false };
+        let following = layer.kernel.follow(stream);
+        if let Some(previous) = layer.following.replace(following) {
+            layer.kernel.unfollow(previous);
+        }
+        true
+    }
+
+    /// Stacks these layers, bottom first, each a show of its own: a new ID starts a layer, which
+    /// renders nothing until it follows a stream ([`Self::follow_layer`]); a missing one stops,
+    /// disposing its sources. The program is drawn in the bottom layer's canvas; a layer of
+    /// another shape is fitted inside, centred. A runtime starts with one layer, `""`.
+    pub fn set_layers(&self, ids: Vec<String>) {
+        let mut unique = Vec::new();
+        for id in ids {
+            if !unique.contains(&id) {
+                unique.push(id);
+            }
+        }
+        let mut layers = self.layers.lock().expect("layers");
+        let mut next = IndexMap::new();
+        for id in &unique {
+            let layer = layers.shift_remove(id).unwrap_or_else(|| {
+                let medium = Arc::new(self.program.layer(id));
+                let assets = Program::assets_of(&medium);
+                let kernel = Kernel::start(Arc::clone(&medium), KernelOptions { assets, fetch: None, kinds: None });
+                Layer { medium, kernel: Arc::new(kernel), following: None }
+            });
+            next.insert(id.clone(), layer);
+        }
+        // What is left is dropped: each disposes its sources, then leaves the program.
+        for (_, gone) in layers.drain(..) {
+            self.program.detach(&gone.medium);
+            tokio::spawn(async move { gone.kernel.dispose().await });
+        }
+        let watches =
+            next.iter().map(|(id, layer)| LayerWatch { id: id.clone(), status: layer.kernel.status() }).collect();
+        *layers = next;
+        drop(layers);
+        self.program.set_order(unique);
+        self.order.send_replace(watches);
+    }
+
+    /// The layers, bottom first, with their statuses, as they change. It closes once the runtime
+    /// is shut down.
+    pub fn watch_layers(&self) -> watch::Receiver<Vec<LayerWatch>> {
+        self.order.subscribe()
+    }
+
+    /// The plain layer's status, as it changes ([`Self::watch_layer_status`] of `""`).
     pub fn watch_status(&self) -> watch::Receiver<TargetStatus> {
-        self.kernel.status()
+        self.watch_layer_status("").unwrap_or_else(|| watch::channel(TargetStatus::default()).1)
+    }
+
+    /// Layer `id`'s status, as it changes; none when there is no such layer.
+    pub fn watch_layer_status(&self, id: &str) -> Option<watch::Receiver<TargetStatus>> {
+        self.layers.lock().expect("layers").get(id).map(|layer| layer.kernel.status())
     }
 
     /// Encodes and publishes as `program` says from now on: outputs no longer named finish, new
     /// ones open, unchanged ones carry on. Another encoding restarts the encoder, and every output
     /// with it. The sources are untouched either way.
     pub fn configure(&self, program: ProgramConfig) {
-        self.medium.configure(program);
+        self.program.configure(program);
     }
 
     /// Every output's state, by ID in the configuration's order, as it changes.
     pub fn watch_outputs(&self) -> watch::Receiver<indexmap::IndexMap<String, OutputState>> {
-        self.medium.watch_outputs()
+        self.program.watch_outputs()
     }
 
     /// The latest statistics, replaced every interval while one is set ([`Self::report_every`],
     /// [`NativeRuntimeBuilder::stats`]).
     pub fn watch_stats(&self) -> watch::Receiver<Option<StatsReport>> {
-        self.medium.watch_stats()
+        self.program.watch_stats()
     }
 
     /// Reports statistics every `interval`; none stops reporting.
     pub fn report_every(&self, interval: Option<std::time::Duration>) {
-        self.medium.report_every(interval);
+        self.program.report_every(interval);
     }
 
     /// The source kinds it renders.
     pub fn kinds(&self) -> Vec<String> {
-        self.medium.kinds()
+        self.program.kinds()
     }
 
     /// The GPU it renders with.
     pub fn gpu(&self) -> &Gpu {
-        self.medium.gpu()
+        self.program.gpu()
     }
 
-    /// Disposes every source, then finishes the outputs.
+    /// Disposes every layer's sources, then finishes the outputs.
     pub async fn shutdown(self) {
-        self.kernel.dispose().await;
+        self.program.close();
+        let layers: Vec<Layer> = self.layers.lock().expect("layers").drain(..).map(|(_, layer)| layer).collect();
+        futures_util::future::join_all(layers.iter().map(|layer| layer.kernel.dispose())).await;
+        self.program.shutdown().await;
     }
 }

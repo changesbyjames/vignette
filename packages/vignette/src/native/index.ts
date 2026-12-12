@@ -8,6 +8,13 @@ export {
   type NativeTargetOptions,
   type ProcessPhase,
 } from "./target.js";
+export {
+  nativeStack,
+  type NativeStack,
+  type NativeStackLayer,
+  type NativeStackLayerStatus,
+  type NativeStackStatus,
+} from "./stack.js";
 export type {
   Encoding,
   Hello,

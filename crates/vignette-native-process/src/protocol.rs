@@ -14,7 +14,7 @@ use vignette_target::status::ConnectionPhase;
 use vignette_target::stream::StreamMessage;
 
 /// The protocol version this crate speaks; the runtime says its own in [`Hello`].
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 
 /// What the program sends: the program's configuration, or a stream message.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -29,10 +29,20 @@ pub enum Inbound {
         #[serde(default, rename = "statsSeconds", skip_serializing_if = "Option::is_none")]
         stats_seconds: Option<f64>,
     },
-    /// One message of the show's stream.
+    /// One message of a layer's stream.
     Stream {
         /// The message.
         message: StreamMessage,
+        /// The layer whose stream it is; none for the plain layer, `""`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        layer: Option<String>,
+    },
+    /// Stacks these layers into the program, bottom first, each a show of its own with a stream
+    /// of its own: a new ID starts a layer, a missing one stops, disposing its sources. The
+    /// runtime starts with one layer, `""`.
+    Layers {
+        /// The layers' IDs, bottom first.
+        layers: Vec<String>,
     },
 }
 
@@ -42,10 +52,13 @@ pub enum Inbound {
 pub enum Outbound {
     /// First, once: who is answering.
     Hello(Hello),
-    /// The target status, whenever it changes.
+    /// A layer's target status, whenever it changes.
     Status {
         /// The status.
         status: TargetStatus,
+        /// The layer; none for the plain layer, `""`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        layer: Option<String>,
     },
     /// Every output's state, whenever one changes.
     Outputs {
@@ -321,10 +334,16 @@ mod tests {
     #[test]
     fn status_lines_read_back() {
         let status = TargetStatus::default();
-        let line = Outbound::Status { status: status.clone() }.to_line();
-        let Outbound::Status { status: read } = serde_json::from_str(&line).expect("status") else {
+        let line = Outbound::Status { status: status.clone(), layer: Some("overlay".into()) }.to_line();
+        let Outbound::Status { status: read, layer } = serde_json::from_str(&line).expect("status") else {
             panic!("not status");
         };
-        assert_eq!(read, status);
+        assert_eq!((read, layer.as_deref()), (status, Some("overlay")));
+    }
+
+    #[test]
+    fn layers_read_as_written() {
+        let layers: Inbound = serde_json::from_str(r#"{"type":"layers","layers":["grid","overlay"]}"#).expect("layers");
+        assert!(matches!(layers, Inbound::Layers { layers } if layers == ["grid", "overlay"]));
     }
 }

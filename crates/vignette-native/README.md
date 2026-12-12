@@ -31,12 +31,21 @@ plan 021) on stdio, one JSON message per line:
   composited, late and dropped, encoding and drawing times, each output's bytes, bitrate and
   congestion, and each source's frame rate.
 - Closing stdin disposes every source, finishes the outputs, and exits.
+- **Stacking** (protocol 2): `{"type":"layers","layers":["grid","overlay"]}` stacks several shows
+  into the program, bottom first, each with its own stream: `{"type":"stream","layer":"grid",…}`; a
+  message without `layer` is the plain layer's, `""`, the only one a runtime starts with. A new ID
+  starts a layer, a missing one stops and disposes its sources. Each layer's `status` carries its
+  `layer`. The program draws every layer's active scene over the ones below, in the canvas of the
+  bottom layer when the pipeline starts (the frame keeps it, so moving and dropping layers never
+  interrupts the outputs; set `encoding`'s size to decide it); a layer of another shape is fitted
+  inside, centred. Each show's mix is its own bus, and statistics name a stack's sources
+  `<layer>/<source>`.
 
 Two drivers speak it and supervise the runtime: `nativeTarget` from `@strangecyan/vignette/native`
 (TypeScript) and `NativeProcess` from `vignette-native-process` (Rust, without FFmpeg, Chromium or
 wgpu). When the runtime exits unasked, or reports nothing for three statistics intervals, they start
-it again after a backoff and replay the configuration, the setup and the latest update; meanwhile
-the status is `error`, saying so, and the outputs `retry-wait`.
+it again after a backoff and replay the configuration, the layers, and each layer's setup and latest
+update; meanwhile the status is `error`, saying so, and the outputs `retry-wait`.
 
 **Process plugins**: `--source <executable>` runs a plugin speaking the OBS runtime's plugin
 protocol with native inputs (`vignette_native_process::plugin::serve`): for each source it names an
